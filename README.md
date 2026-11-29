@@ -102,8 +102,8 @@ The wiring diagram, the test checklist and the full recovery playbook are in [do
 
 - Pin map and stock-firmware notes from [smartclock-oss](https://github.com/michaeldale/smartclock-oss) and [smalltv-mod](https://github.com/giovi321/smalltv-mod).
 - Inspired by [Nightscout Clock](https://github.com/ktomy/nightscout-clock) for the Ulanzi TC001.
-- Built with Adafruit GFX, Adafruit ST7789, U8g2 for Adafruit GFX and ArduinoJson.
+- Built with Adafruit GFX, Adafruit ST7789, U8g2 for Adafruit GFX and ArduinoJson, on the ESP8266 Arduino core. Their copyrights and licenses, and those of the fonts, are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+GlucoCube's own code is MIT licensed; see [LICENSE](LICENSE). Bundled third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
