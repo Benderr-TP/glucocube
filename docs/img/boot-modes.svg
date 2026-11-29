@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 470" width="920" height="470" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Download mode and normal start on the Smart Weather Clock</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a989f"/></marker>
+  </defs>
+  <rect x="0" y="0" width="920" height="470" rx="14" fill="#f7f9fa"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#14212a">Download mode vs normal start</text>
+  <text x="30" y="64" font-size="14" fill="#4f5f69">These boards have no auto-reset. You choose the mode with GPIO0 at the moment power arrives.</text>
+
+  <!-- Download mode lane -->
+  <rect x="30" y="86" width="860" height="170" rx="12" fill="#ffffff" stroke="#d3dde1"/>
+  <rect x="30" y="86" width="8" height="170" rx="4" fill="#7048e8"/>
+  <text x="56" y="114" font-size="15" font-weight="700" fill="#4b2fb8">Download mode: to back up, flash or erase</text>
+  <g font-size="13" fill="#14212a">
+    <rect x="56" y="130" width="180" height="104" rx="10" fill="#f1edff"/>
+    <text x="72" y="156" font-weight="700">1. Hold GPIO0</text><text x="72" y="176">Press the button</text><text x="72" y="194">(GPIO0 to GND)</text><text x="72" y="212">and keep holding.</text>
+    <rect x="266" y="130" width="180" height="104" rx="10" fill="#f1edff"/>
+    <text x="282" y="156" font-weight="700">2. Plug in power</text><text x="282" y="176">Connect USB-C</text><text x="282" y="194">while still holding</text><text x="282" y="212">the button.</text>
+    <rect x="476" y="130" width="180" height="104" rx="10" fill="#f1edff"/>
+    <text x="492" y="156" font-weight="700">3. Release</text><text x="492" y="176">After about 1 second.</text><text x="492" y="194">The screen stays</text><text x="492" y="212">dark. That's normal.</text>
+    <rect x="686" y="130" width="186" height="104" rx="10" fill="#f1edff"/>
+    <text x="702" y="156" font-weight="700">4. Run the tool</text><text x="702" y="176" font-family="ui-monospace, Menlo, monospace" font-size="12">esptool chip-id</text><text x="702" y="194">or a backup, flash</text><text x="702" y="212">or erase command.</text>
+  </g>
+  <line x1="238" y1="182" x2="262" y2="182" stroke="#8a989f" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="448" y1="182" x2="472" y2="182" stroke="#8a989f" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="658" y1="182" x2="682" y2="182" stroke="#8a989f" stroke-width="3" marker-end="url(#arr)"/>
+
+  <!-- Normal lane -->
+  <rect x="30" y="274" width="860" height="130" rx="12" fill="#ffffff" stroke="#d3dde1"/>
+  <rect x="30" y="274" width="8" height="130" rx="4" fill="#2f9e44"/>
+  <text x="56" y="302" font-size="15" font-weight="700" fill="#1d6b33">Normal start: to run GlucoCube</text>
+  <g font-size="13" fill="#14212a">
+    <rect x="56" y="318" width="250" height="70" rx="10" fill="#e9f7ee"/>
+    <text x="72" y="344" font-weight="700">1. Unplug power</text><text x="72" y="364">Wait 2 seconds.</text>
+    <rect x="336" y="318" width="250" height="70" rx="10" fill="#e9f7ee"/>
+    <text x="352" y="344" font-weight="700">2. Plug in, button not pressed</text><text x="352" y="364">GPIO0 left alone.</text>
+    <rect x="616" y="318" width="256" height="70" rx="10" fill="#e9f7ee"/>
+    <text x="632" y="344" font-weight="700">3. GlucoCube starts</text><text x="632" y="364">Screen lights within 5 seconds.</text>
+  </g>
+  <line x1="308" y1="353" x2="332" y2="353" stroke="#8a989f" stroke-width="3" marker-end="url(#arr)"/>
+  <line x1="588" y1="353" x2="612" y2="353" stroke="#8a989f" stroke-width="3" marker-end="url(#arr)"/>
+
+  <text x="30" y="436" font-size="13" fill="#14212a"><tspan font-weight="700">After every flash or erase:</tspan> do a normal start. The tool cannot restart the board into GlucoCube by itself.</text>
+  <text x="30" y="456" font-size="13" fill="#14212a"><tspan font-weight="700">"Failed to connect":</tspan> the board was not in download mode. Repeat steps 1 to 3, then run the command again.</text>
+</svg>

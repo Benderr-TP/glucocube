@@ -1,0 +1,8 @@
+platformio.local.ini
+.pio/
+.vscode/
+test/host/build/
+*.ppm
+.DS_Store
+backups/
+release/

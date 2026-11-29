@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 640" width="920" height="640" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Finding the serial pins on the Smart Weather Clock (ESP-12F module)</title>
+  <style>.lbl{paint-order:stroke;stroke:#f7f9fa;stroke-width:5px;stroke-linejoin:round}</style>
+  <rect x="0" y="0" width="920" height="640" rx="14" fill="#f7f9fa"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#14212a">Smart Weather Clock (ESP8266): serial wiring</text>
+  <text x="30" y="64" font-size="14" fill="#4f5f69">Pad layouts differ between clones. Find the pads joined to these four module pins with a multimeter's continuity beep.</text>
+
+  <!-- ESP-12F module, top view, antenna up -->
+  <rect x="120" y="100" width="220" height="380" rx="6" fill="#2a2f35"/>
+  <rect x="134" y="110" width="192" height="80" rx="4" fill="#3a4148"/>
+  <path d="M150 170 v-40 h24 v40 h24 v-40 h24 v40 h24 v-40 h24 v40 h24 v-40" fill="none" stroke="#d9b44a" stroke-width="4"/>
+  <text x="230" y="205" font-size="11" fill="#9aa5ad" text-anchor="middle">antenna</text>
+  <rect x="140" y="215" width="180" height="245" rx="4" fill="#b8bfc5"/>
+  <text x="205" y="330" font-size="16" font-weight="700" fill="#2a2f35" text-anchor="middle">ESP-12F</text>
+  <text x="205" y="350" font-size="12" fill="#2a2f35" text-anchor="middle">(ESP8266)</text>
+  <text x="205" y="372" font-size="11" fill="#2a2f35" text-anchor="middle">top view</text>
+
+  <!-- Left pins: y = 240 + 30*i -->
+  <g font-size="12" fill="#4f5f69" text-anchor="end">
+    <text x="104" y="244">RST</text><text x="104" y="274">ADC</text><text x="104" y="304">EN</text><text x="104" y="334">GPIO16</text>
+    <text x="104" y="364">GPIO14</text><text x="104" y="394">GPIO12</text><text x="104" y="424">GPIO13</text><text x="104" y="454">VCC 3.3 V</text>
+  </g>
+  <g fill="#d9b44a">
+    <rect x="110" y="232" width="16" height="16" rx="3"/><rect x="110" y="262" width="16" height="16" rx="3"/>
+    <rect x="110" y="292" width="16" height="16" rx="3"/><rect x="110" y="322" width="16" height="16" rx="3"/>
+    <rect x="110" y="352" width="16" height="16" rx="3"/><rect x="110" y="382" width="16" height="16" rx="3"/>
+    <rect x="110" y="412" width="16" height="16" rx="3"/><rect x="110" y="442" width="16" height="16" rx="3"/>
+  </g>
+
+  <!-- Right pins -->
+  <g fill="#d9b44a">
+    <rect x="334" y="232" width="16" height="16" rx="3" fill="#e8822a"/><rect x="334" y="262" width="16" height="16" rx="3" fill="#2f9e44"/>
+    <rect x="334" y="292" width="16" height="16" rx="3"/><rect x="334" y="322" width="16" height="16" rx="3"/>
+    <rect x="334" y="352" width="16" height="16" rx="3" fill="#7048e8"/><rect x="334" y="382" width="16" height="16" rx="3"/>
+    <rect x="334" y="412" width="16" height="16" rx="3"/><rect x="334" y="442" width="16" height="16" rx="3" fill="#222"/>
+  </g>
+  <!-- Right-side labels sit inside the module so the wires leave them readable. -->
+  <g font-size="12" fill="#3d454c" text-anchor="end">
+    <text x="314" y="244" font-weight="700" fill="#a3500f">TXD0</text>
+    <text x="314" y="274" font-weight="700" fill="#1d6b33">RXD0</text>
+    <text x="314" y="304">GPIO5</text><text x="314" y="334">GPIO4</text>
+    <text x="314" y="364" font-weight="700" fill="#4b2fb8">GPIO0</text>
+    <text x="314" y="394">GPIO2</text><text x="314" y="424">GPIO15</text>
+    <text x="314" y="454" font-weight="700" fill="#222">GND</text>
+  </g>
+
+  <!-- Adapter -->
+  <rect x="640" y="190" width="250" height="210" rx="12" fill="#1d3f73"/>
+  <text x="660" y="220" font-size="15" font-weight="700" fill="#eaf1fb">USB-to-serial adapter</text>
+  <text x="660" y="240" font-size="12" fill="#bcd0ee">jumper set to 3.3 V</text>
+  <g font-size="13" fill="#eaf1fb">
+    <circle cx="660" cy="270" r="8" fill="#d9b44a"/><text x="678" y="275">RXD</text>
+    <circle cx="660" cy="310" r="8" fill="#d9b44a"/><text x="678" y="315">TXD</text>
+    <circle cx="660" cy="350" r="8" fill="#d9b44a"/><text x="678" y="355">GND</text>
+  </g>
+  <text x="660" y="385" font-size="12" fill="#bcd0ee">3V3 and 5V pins: not used</text>
+
+  <!-- Wires -->
+  <path d="M350 240 C 500 240, 520 270, 652 270" fill="none" stroke="#e8822a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M350 270 C 500 270, 520 310, 652 310" fill="none" stroke="#2f9e44" stroke-width="5" stroke-linecap="round"/>
+  <path d="M350 450 L 585 450 C 618 450, 612 350, 652 350" fill="none" stroke="#222" stroke-width="5" stroke-linecap="round"/>
+  <text class="lbl" x="520" y="236" font-size="12" fill="#b4611a" text-anchor="middle">TXD0 to RXD</text>
+  <text class="lbl" x="520" y="282" font-size="12" fill="#23793a" text-anchor="middle">RXD0 to TXD</text>
+  <text class="lbl" x="470" y="442" font-size="12" fill="#222" text-anchor="middle">GND to GND</text>
+
+  <!-- GPIO0 button -->
+  <path d="M350 360 L 440 360" stroke="#7048e8" stroke-width="5" stroke-linecap="round"/>
+  <line x1="440" y1="360" x2="440" y2="372" stroke="#7048e8" stroke-width="4"/>
+  <line x1="424" y1="372" x2="456" y2="372" stroke="#7048e8" stroke-width="4"/>
+  <line x1="440" y1="362" x2="466" y2="354" stroke="#7048e8" stroke-width="3"/>
+  <line x1="424" y1="384" x2="456" y2="384" stroke="#7048e8" stroke-width="4"/>
+  <line x1="440" y1="384" x2="440" y2="396" stroke="#222" stroke-width="4"/>
+  <line x1="426" y1="396" x2="454" y2="396" stroke="#222" stroke-width="4"/>
+  <line x1="431" y1="403" x2="449" y2="403" stroke="#222" stroke-width="3"/>
+  <line x1="436" y1="410" x2="444" y2="410" stroke="#222" stroke-width="3"/>
+  <text class="lbl" x="472" y="356" font-size="12" fill="#5a3ad0">GPIO0 to GND via a button</text>
+
+  <!-- Notes -->
+  <rect x="30" y="500" width="860" height="120" rx="10" fill="#ffffff" stroke="#d3dde1"/>
+  <text x="48" y="526" font-size="13" font-weight="700" fill="#14212a">On the clock board</text>
+  <g font-size="12" fill="#14212a">
+    <text x="48" y="548">• The module is soldered flat, so its edge pins may be hard to reach. Look for test pads or vias that beep to TXD0, RXD0, GPIO0 and GND.</text>
+    <text x="48" y="568">• GPIO0 also drives the screen's data/command line. Release the button after power-up, or the screen will not draw.</text>
+    <text x="48" y="588">• Power the board from its USB-C port. Do not connect the adapter's 3V3 or 5V. The module's VCC pin is 3.3 V only.</text>
+    <text x="48" y="608">• Some clones use a different module or pin layout. Photograph the board and record what you find in the logbook.</text>
+  </g>
+</svg>
