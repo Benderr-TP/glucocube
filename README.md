@@ -1,5 +1,7 @@
 # GlucoCube
 
+**[Project page](https://vortecguy.github.io/glucocube/)** · [Download](../../releases/latest) · [Install guide](docs/INSTALL-SMART-WEATHER-CLOCK.md)
+
 Open-source firmware that turns a **"Smart Weather Clock"** desk display into a Dexcom glucose monitor. It shows the current value, the trend arrow, the change since the last reading, and a 3-hour graph, read directly from **Dexcom Share**. No server, phone app or Nightscout site is needed.
 
 <p>

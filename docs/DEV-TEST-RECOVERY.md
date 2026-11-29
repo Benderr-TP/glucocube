@@ -96,7 +96,7 @@ The script reads the 4 MB flash in 256 KB chunks with retries, because cheap ada
 
 ## Test checklist
 
-Run these on DEV for each candidate build, and note the results in the [logbook](#logbook). Expected screens are in `docs/screens/`, and `make -C test/host preview` renders all of them.
+Run these on DEV for each candidate build, and note the results in the [logbook](#logbook). Expected screens are in `docs/screens/`, and `make -C test/host preview` renders all of them. After changing screens or the version, `python3 tools/site.py` rebuilds the project page (`docs/index.html`).
 
 | # | Test | How | Pass when |
 |---|---|---|---|
