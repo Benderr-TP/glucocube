@@ -5,11 +5,13 @@
 #   tools/check.sh --quick   host tests and safety checks only (seconds instead of minutes)
 #
 # Exit code 0 means every check passed. The last lines of output are a summary meant to be pasted
-# into a review. Set PIO to choose a PlatformIO binary (default: `pio` on PATH).
+# into a review. Set PIO to choose a PlatformIO binary (default: .venv/bin/pio if present, else `pio` on PATH).
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
-PIO=${PIO:-pio}
+if [[ -z ${PIO:-} ]]; then
+    if [[ -x .venv/bin/pio ]]; then PIO=.venv/bin/pio; else PIO=pio; fi
+fi
 QUICK=0
 [[ ${1:-} == --quick ]] && QUICK=1
 

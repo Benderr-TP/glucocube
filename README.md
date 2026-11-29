@@ -65,7 +65,7 @@ To move the clock to a different network, just change networks. After 3 minutes 
 
 ## Building
 
-Requires [PlatformIO](https://platformio.org/).
+Requires [PlatformIO](https://platformio.org/). To keep it inside the project: `python3 -m venv .venv && .venv/bin/pip install platformio`, then use `.venv/bin/pio` (git-ignored; `tools/check.sh` picks it up).
 
 ```sh
 pio run                       # .pio/build/weather_clock/firmware.bin
