@@ -27,11 +27,10 @@ a{color:var(--accent)}
 <small>2.4 GHz networks only.</small></label>
 <label>Password<input id="wifipw" name="wifipw" type="password" autocomplete="new-password"><small id="wifipwHint"></small></label>
 </section>
-<section><h2>Dexcom Share</h2>
-<p>Use the Dexcom account of the person wearing the sensor (the login in their Dexcom G6/G7 app), not a Follow account. Share must be on in their app.</p>
-<label>Username, email or phone<input id="dexuser" name="dexuser" autocomplete="off"></label>
-<label>Password<input id="dexpw" name="dexpw" type="password" autocomplete="new-password"><small id="dexpwHint"></small></label>
-<label>Account region<select id="region" name="region"><option value="0">United States</option><option value="1">Outside the United States</option></select></label>
+<section><h2>Glucose site</h2>
+<p>A Nocturne or Nightscout site. Create an API token there that can only read glucose.</p>
+<label>Site address<input id="site" name="site" placeholder="https://example.com" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label>API token<input id="token" name="token" type="password" autocomplete="new-password"><small id="tokenHint"></small></label>
 </section>
 <section><h2>Display</h2>
 <div class="row"><label>Units<select id="units" name="units"><option value="0">mg/dL</option><option value="1">mmol/L</option></select></label>
@@ -72,15 +71,15 @@ const keepHint="Saved. Leave empty to keep it."
 async function load(){
   try{
     const s=await (await fetch("/api/settings")).json()
-    for(const k of ["ssid","dexuser","region","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
+    for(const k of ["ssid","site","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
     $("ndim").checked=!!s.ndim
     $("nbrightOut").textContent=$("nbright").value+"%"
     $("wifipwHint").textContent=s.hasWifiPassword?keepHint:""
-    $("dexpwHint").textContent=s.hasDexcomPassword?keepHint:""
+    $("tokenHint").textContent=s.hasToken?keepHint+" Changing the site clears it.":""
     $("adminHint").textContent=s.hasAdminPassword?"A password is set. Leave empty to keep it.":"No password set."
     $("brightOut").textContent=$("bright").value+"%"
     const st=await (await fetch("/api/status")).json()
-    $("status").textContent=`${st.board} · v${st.version} · ${st.wifi} · Dexcom: ${st.dexcom}`
+    $("status").textContent=`${st.board} · v${st.version} · ${st.wifi} · Site: ${st.source}`
   }catch(e){$("status").textContent="Could not load settings."}
   try{
     const nets=await (await fetch("/api/scan")).json()

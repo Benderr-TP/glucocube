@@ -29,7 +29,7 @@ step() { # name, command...
     fi
 }
 
-# 1. Host tests: the glucose model, Dexcom parsing and any other pure C++ logic.
+# 1. Host tests: the glucose model, Nightscout parsing and any other pure C++ logic.
 step "host tests" make -s -C test/host test
 
 # 2. Safety checks on the source.
@@ -49,10 +49,10 @@ no_secret_logging() {
     fi
 }
 no_new_hosts() {
-    # LAN only: the firmware may contact Dexcom and NTP, nothing else.
+    # The glucose site is typed into the settings page, so no remote host is built into the firmware.
     local found
     found=$(grep -rhoE 'https?://[A-Za-z0-9.-]+' src include | sort -u |
-        grep -vE '://(share2\.dexcom\.com|shareous1\.dexcom\.com|192\.168\.4\.1|glucocube\.local|www\.w3\.org)$' || true)
+        grep -vE '://(example\.com|192\.168\.4\.1|glucocube\.local|www\.w3\.org)$' || true)
     if [[ -n $found ]]; then
         echo "Unexpected hosts in the firmware: $found"
         return 1
@@ -60,7 +60,7 @@ no_new_hosts() {
 }
 step "no hard-coded secrets" no_secrets
 step "no passwords in serial output" no_secret_logging
-step "no hosts besides Dexcom" no_new_hosts
+step "no built-in remote hosts" no_new_hosts
 step "no whitespace errors in the diff" git diff --check
 
 if [[ $QUICK -eq 0 ]]; then

@@ -1,9 +1,9 @@
-// Host tests for the glucose model and the Dexcom Share parser: make -C test/host test
+// Host tests for the glucose model and the Nightscout parser: make -C test/host test
 #include <cstdio>
 #include <cstring>
 
-#include "DexcomParse.h"
 #include "Glucose.h"
+#include "NightscoutParse.h"
 #include "Schedule.h"
 
 static int failures = 0;
@@ -14,14 +14,6 @@ static int failures = 0;
             failures++;                                                \
         }                                                              \
     } while (0)
-
-static void testDates() {
-    CHECK(parseDexcomDate("Date(1703182152000)") == 1703182152);
-    CHECK(parseDexcomDate("/Date(1703182152000-0500)/") == 1703182152);
-    CHECK(parseDexcomDate("Date()") == 0);
-    CHECK(parseDexcomDate("nonsense") == 0);
-    CHECK(parseDexcomDate(nullptr) == 0);
-}
 
 static void testTrends() {
     CHECK(trendFromName("Flat") == Trend::Flat);
@@ -79,32 +71,33 @@ static void testBuffer() {
     CHECK(formatDelta(mm, Units::MmolL, d, sizeof d) && strcmp(d, "-0.3") == 0);
 }
 
-static void testDexcomParsing() {
-    char id[40];
-    CHECK(dexcom::parseId("\"1234abcd-12ab-34cd-56ef-1234567890ab\"", id, sizeof id));
-    CHECK(strcmp(id, "1234abcd-12ab-34cd-56ef-1234567890ab") == 0);
-    CHECK(!dexcom::parseId("\"00000000-0000-0000-0000-000000000000\"", id, sizeof id));
-    CHECK(!dexcom::parseId("{\"Code\":\"x\"}", id, sizeof id));
-
-    CHECK(dexcom::parseError("{\"Code\":\"SessionIdNotFound\",\"Message\":\"m\"}") ==
-          dexcom::ErrorKind::SessionExpired);
-    CHECK(dexcom::parseError("{\"Code\":\"AccountPasswordInvalid\"}") == dexcom::ErrorKind::BadCredentials);
-    CHECK(dexcom::parseError("{\"Code\":\"SSO_AuthenticateAccountNotFound\"}") ==
-          dexcom::ErrorKind::BadCredentials);
-    CHECK(dexcom::parseError("<html>") == dexcom::ErrorKind::Other);
-
+static void testNightscoutParsing() {
     const char* body =
-        "[{\"WT\":\"Date(1703182452000)\",\"ST\":\"Date(1703182452000)\",\"DT\":\"Date(1703182452000-0500)\","
-        "\"Value\":131,\"Trend\":\"FortyFiveUp\"},"
-        "{\"WT\":\"Date(1703182152000)\",\"Value\":120,\"Trend\":4},"
-        "{\"WT\":\"bad\",\"Value\":99,\"Trend\":\"Flat\"}]";
+        "[{\"_id\":\"a\",\"type\":\"sgv\",\"sgv\":131,\"date\":1703182452000,\"direction\":\"FortyFiveUp\"},"
+        "{\"sgv\":120,\"date\":1703182152000.0,\"direction\":\"NOT COMPUTABLE\",\"noise\":1},"
+        "{\"sgv\":99,\"direction\":\"Flat\"},"
+        "{\"mbg\":99,\"date\":1703181852000}]";
     ReadingBuffer rb;
-    CHECK(dexcom::parseReadings(body, rb) == 2);
+    CHECK(nightscout::parseEntries(body, rb) == 2);
     CHECK(rb.size() == 2);
-    CHECK(rb[0].epoch == 1703182152 && rb[0].mgdl == 120 && rb[0].trend == Trend::Flat);
+    CHECK(rb[0].epoch == 1703182152 && rb[0].mgdl == 120 && rb[0].trend == Trend::NotComputable);
     CHECK(rb.latest().mgdl == 131 && rb.latest().trend == Trend::FortyFiveUp);
-    CHECK(dexcom::parseReadings("{\"Code\":\"x\"}", rb) == -1);
-    CHECK(dexcom::parseReadings("[]", rb) == 0);
+    CHECK(nightscout::parseEntries("{\"status\":401}", rb) == -1);
+    CHECK(nightscout::parseEntries("[{\"sgv\":1", rb) == -1);
+    CHECK(nightscout::parseEntries("[]", rb) == 0);
+    CHECK(nightscout::trendFromDirection("RATE OUT OF RANGE") == Trend::RateOutOfRange);
+    CHECK(nightscout::trendFromDirection("NONE") == Trend::None);
+}
+
+static void testHost() {
+    char h[64];
+    CHECK(nightscout::normalizeHost("https://Example.com/", h, sizeof h) && strcmp(h, "example.com") == 0);
+    CHECK(nightscout::normalizeHost("  example.com:8443 ", h, sizeof h) && strcmp(h, "example.com:8443") == 0);
+    CHECK(!nightscout::normalizeHost("http://example.com", h, sizeof h));
+    CHECK(!nightscout::normalizeHost("https://example.com/api", h, sizeof h));
+    CHECK(!nightscout::normalizeHost("https://user@example.com", h, sizeof h));
+    CHECK(!nightscout::normalizeHost("example.com?token=x", h, sizeof h));
+    CHECK(!nightscout::normalizeHost("", h, sizeof h));
 }
 
 static void testNightWindow() {
@@ -134,11 +127,11 @@ static void testNightWindow() {
 
 int main() {
     testNightWindow();
-    testDates();
     testTrends();
     testLevelsAndFormat();
     testBuffer();
-    testDexcomParsing();
+    testNightscoutParsing();
+    testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;
 }

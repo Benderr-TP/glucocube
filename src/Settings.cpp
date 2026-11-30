@@ -72,9 +72,8 @@ void Settings::load() {
     if (deserializeJson(doc, f) == DeserializationError::Ok) {
         wifiSsid = doc["ssid"] | "";
         wifiPassword = doc["wifipw"] | "";
-        dexcomUsername = doc["dexuser"] | "";
-        dexcomPassword = doc["dexpw"] | "";
-        region = static_cast<DexcomRegion>(doc["region"] | 0);
+        siteHost = doc["site"] | "";
+        siteToken = doc["token"] | "";
         units = static_cast<Units>(doc["units"] | 0);
         limits.urgentLow = doc["ulow"] | 55;
         limits.low = doc["low"] | 70;
@@ -109,9 +108,8 @@ void Settings::save() const {
     JsonDocument doc;
     doc["ssid"] = wifiSsid;
     doc["wifipw"] = wifiPassword;
-    doc["dexuser"] = dexcomUsername;
-    doc["dexpw"] = dexcomPassword;
-    doc["region"] = static_cast<uint8_t>(region);
+    doc["site"] = siteHost;
+    doc["token"] = siteToken;
     doc["units"] = static_cast<uint8_t>(units);
     doc["ulow"] = limits.urgentLow;
     doc["low"] = limits.low;

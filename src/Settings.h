@@ -5,8 +5,6 @@
 
 #include "Glucose.h"
 
-enum class DexcomRegion : uint8_t { US, OutsideUS };
-
 // How the panel is wired. Defaults come from Board.h; the display test API can change them at run
 // time (and save them) for clones that are wired differently. -1 = not connected.
 struct PanelConfig {
@@ -20,9 +18,8 @@ struct PanelConfig {
 struct Settings {
     String wifiSsid;
     String wifiPassword;
-    String dexcomUsername;
-    String dexcomPassword;
-    DexcomRegion region = DexcomRegion::US;
+    String siteHost;   // "example.com" or "example.com:8443"; always HTTPS
+    String siteToken;  // read-only API token
     Units units = Units::MgDl;
     Limits limits;
     bool use24h = false;
@@ -40,7 +37,7 @@ struct Settings {
     PanelConfig panel;        // filled from Board.h in load() unless saved
 
     bool hasWifi() const { return wifiSsid.length() > 0; }
-    bool hasDexcom() const { return dexcomUsername.length() > 0 && dexcomPassword.length() > 0; }
+    bool hasSource() const { return siteHost.length() > 0 && siteToken.length() > 0; }
 
     void load();
     void save() const;

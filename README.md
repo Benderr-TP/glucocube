@@ -11,6 +11,8 @@ Open-source firmware that turns a **"Smart Weather Clock"** desk display into a 
 <img src="docs/screens/07-stale.png" width="200" alt="A 23-minute-old reading, grayed out and crossed through">
 </p>
 
+> **This branch reads from Nocturne or Nightscout, not Dexcom Share.** It requests `/api/v1/entries/sgv.json` over HTTPS with an API token that only needs `glucose.read`. In the settings page, enter the site address and token. Certificates must chain to a Let's Encrypt (ISRG) root; for another authority, add its root to `include/RootCAs.h`. It has not been tested on hardware yet. The Dexcom setup text below, the install screenshots and the project page still describe the original.
+
 > **Not a medical device.** GlucoCube is a hobby project. It is not approved or cleared by any regulator, and it is not affiliated with Dexcom or the clock's maker. It can show old, delayed or missing data. Never use it for treatment decisions or as your only alert. Keep using your Dexcom app and its alarms.
 
 ## The clock

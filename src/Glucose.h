@@ -91,7 +91,7 @@ inline Level levelOf(int mgdl, const Limits& l) {
     return Level::UrgentHigh;
 }
 
-// Dexcom reports values outside the sensor range as 39 ("LOW") and 401 ("HIGH").
+// Dexcom sensors report values outside their range as 39 ("LOW") and 401 ("HIGH").
 inline void formatGlucose(int mgdl, Units units, char* out, size_t len) {
     if (mgdl <= 39) {
         snprintf(out, len, "LOW");
@@ -123,7 +123,7 @@ inline bool formatDelta(const ReadingBuffer& b, Units units, char* out, size_t l
     return true;
 }
 
-// Dexcom Share names trends as words in current responses and as numbers 0-9 in older ones.
+// Trend names as Dexcom spells them, which Nightscout's "direction" mostly follows.
 inline Trend trendFromName(const char* s) {
     static const struct {
         const char* name;
@@ -149,20 +149,4 @@ inline Trend trendFromName(const char* s) {
 
 inline Trend trendFromNumber(int n) {
     return (n >= 0 && n <= 9) ? static_cast<Trend>(n) : Trend::None;
-}
-
-// "Date(1703182152000)" or "Date(1703182152000-0500)" -> 1703182152. Returns 0 when malformed.
-inline int64_t parseDexcomDate(const char* s) {
-    if (s == nullptr) return 0;
-    const char* p = strstr(s, "Date(");
-    if (p == nullptr) return 0;
-    p += 5;
-    int64_t ms = 0;
-    int digits = 0;
-    while (*p >= '0' && *p <= '9') {
-        ms = ms * 10 + (*p - '0');
-        p++;
-        digits++;
-    }
-    return digits >= 10 ? ms / 1000 : 0;
 }

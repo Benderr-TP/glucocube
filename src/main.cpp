@@ -1,7 +1,7 @@
-// GlucoCube: Dexcom Share glucose on the ESP8266 "Smart Weather Clock".
+// GlucoCube: Nocturne/Nightscout glucose on the ESP8266 "Smart Weather Clock".
 //
 // Start-up: no WiFi settings -> setup hotspot with the settings
-// page. Otherwise join WiFi, set the clock over NTP (TLS needs it), then poll Dexcom Share shortly
+// page. Otherwise join WiFi, set the clock over NTP (TLS needs it), then poll the site shortly
 // after each expected 5-minute reading, and redraw when data, time or view changes.
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -11,8 +11,8 @@
 #include <ESP8266mDNS.h>
 
 #include "Board.h"
-#include "DexcomClient.h"
 #include "Display.h"
+#include "NightscoutClient.h"
 #include "Portal.h"
 #include "Schedule.h"
 #include "Settings.h"
@@ -26,9 +26,9 @@ ReadingBuffer readings;
 ScreenState screen;
 String ipText;
 String line1Text;
-dexcom::Result lastResult = dexcom::Result::Ok;
+nightscout::Result lastResult = nightscout::Result::Ok;
 bool haveResult = false;
-bool credentialsRejected = false;   // stop polling until the settings change, so the account is not locked
+bool credentialsRejected = false;   // stop polling until the settings change, instead of hammering the site
 uint32_t connectStartedMs = 0;
 bool fallbackShown = false;
 uint32_t wifiLostMs = 0;        // when WiFi dropped after having been connected (0 = connected)
@@ -45,7 +45,7 @@ constexpr uint32_t WIFI_FALLBACK_MS = 3 * 60 * 1000UL;  // still offline after t
 constexpr uint32_t FULL_REFRESH_MS = 30 * 60 * 1000UL;  // refill gaps in the 3-hour history
 constexpr uint32_t RETRY_MS = 60 * 1000UL;
 constexpr int64_t READING_INTERVAL = 5 * 60;
-constexpr int64_t READING_DELAY = 20;  // Dexcom publishes a little after the sensor reading
+constexpr int64_t READING_DELAY = 20;  // allow for the upload to reach the site
 
 int64_t utcNow() { return (int64_t)time(nullptr); }
 
@@ -67,7 +67,7 @@ String statusJson() {
     doc["ip"] = ipText;
     doc["hostname"] = deviceName() + ".local";
     doc["rssi"] = WiFi.RSSI();
-    doc["dexcom"] = !settings.hasDexcom() ? "not set up" : haveResult ? dexcom::describe(lastResult) : "starting";
+    doc["source"] = !settings.hasSource() ? "not set up" : haveResult ? nightscout::describe(lastResult) : "starting";
     if (!readings.empty()) {
         doc["sgv"] = readings.latest().mgdl;
         doc["readingAgeSeconds"] = utcNow() - readings.latest().epoch;
@@ -77,15 +77,15 @@ String statusJson() {
     doc["maxBlock"] = ESP.getMaxFreeBlockSize();
     doc["resetReason"] = ESP.getResetReason();
     doc["resetInfo"] = ESP.getResetInfo();
-    const dexcom::Diag& d = dexcom::lastDiag();
-    JsonObject dx = doc["dexcomLast"].to<JsonObject>();
-    dx["step"] = d.step;
-    dx["http"] = d.httpStatus;
-    dx["bodyBytes"] = d.bodyBytes;
-    dx["sslError"] = d.sslError;
-    dx["tlsBuffer"] = d.tlsBuffer;
-    dx["heapBefore"] = d.heapBefore;
-    dx["maxBlockBefore"] = d.maxBlockBefore;
+    const nightscout::Diag& d = nightscout::lastDiag();
+    JsonObject last = doc["lastRequest"].to<JsonObject>();
+    last["http"] = d.httpStatus;
+    last["readings"] = d.readings;
+    last["sslError"] = d.sslError;
+    last["tlsBuffer"] = d.tlsBuffer;
+    last["heapBefore"] = d.heapBefore;
+    last["maxBlockBefore"] = d.maxBlockBefore;
+    last["tookMs"] = d.tookMs;
     doc["uptimeSeconds"] = millis() / 1000;
     String out;
     serializeJson(doc, out);
@@ -118,7 +118,7 @@ void startWifi() {
     showMessage(ScreenMode::Connecting, "Connecting", line1Text.c_str(), "", "");
 }
 
-// When the next Dexcom reading should be available: 5 minutes after the latest one, plus a little.
+// When the next reading should be available: 5 minutes after the latest one, plus a little.
 uint32_t msUntilNextReading() {
     if (readings.empty() || !clockSet()) return RETRY_MS;
     const int64_t due = readings.latest().epoch + READING_INTERVAL + READING_DELAY;
@@ -128,39 +128,39 @@ uint32_t msUntilNextReading() {
 }
 
 void fetchIfDue() {
-    if (credentialsRejected || !settings.hasDexcom()) return;
+    if (credentialsRejected || !settings.hasSource()) return;
     if ((int32_t)(millis() - nextFetchMs) < 0) return;
 
     const bool full = readings.empty() || millis() - lastFullFetchMs >= FULL_REFRESH_MS;
     const size_t before = readings.size();
     const int64_t latestBefore = readings.empty() ? 0 : readings.latest().epoch;
     display::releaseBuffer();  // gives TLS room for the full 16 KB receive buffer
-    const dexcom::Result r = full ? dexcom::fetch(settings, 180, 40, readings) : dexcom::fetch(settings, 15, 3, readings);
+    const nightscout::Result r = nightscout::fetch(settings, full ? (int)MAX_READINGS : 3, readings);
     dirty = true;  // redraw (and take the drawing buffer back)
     lastResult = r;
     haveResult = true;
 
-    if (r == dexcom::Result::Ok) {
+    if (r == nightscout::Result::Ok) {
         if (full) lastFullFetchMs = millis();
         readings.dropOlderThan(utcNow() - HISTORY_SECONDS - 60);
         if (readings.size() != before || (!readings.empty() && readings.latest().epoch != latestBefore)) dirty = true;
         nextFetchMs = millis() + msUntilNextReading();
         if (readings.empty()) {
-            showMessage(ScreenMode::Waiting, "No recent readings", "Dexcom has no data from", "the last 3 hours.",
+            showMessage(ScreenMode::Waiting, "No recent readings", "The site has no data from", "the last 3 hours.",
                         ipText.c_str());
             nextFetchMs = millis() + RETRY_MS;
         } else {
             screen.mode = ScreenMode::Glucose;
         }
-    } else if (r == dexcom::Result::BadCredentials) {
+    } else if (r == nightscout::Result::BadCredentials) {
         credentialsRejected = true;
-        showMessage(ScreenMode::Error, "Dexcom login failed", "Check the username and", "password in settings:",
+        showMessage(ScreenMode::Error, "Token refused", "Check the site and", "token in settings:",
                     ipText.c_str());
     } else {
         // Keep showing the last readings; they turn gray when they get old.
         nextFetchMs = millis() + RETRY_MS;
         if (readings.empty()) {
-            showMessage(ScreenMode::Waiting, "Waiting for Dexcom", dexcom::describe(r), "Retrying every minute",
+            showMessage(ScreenMode::Waiting, "Waiting for data", nightscout::describe(r), "Retrying every minute",
                         ipText.c_str());
         }
     }
@@ -306,11 +306,11 @@ void loop() {
             if (clockSet()) {
                 phase = Phase::Running;
                 nextFetchMs = millis();
-                if (!settings.hasDexcom()) {
-                    showMessage(ScreenMode::Error, "Dexcom not set up", "Enter the Dexcom login", "in settings:",
+                if (!settings.hasSource()) {
+                    showMessage(ScreenMode::Error, "Site not set up", "Enter the site and token", "in settings:",
                                 ipText.c_str());
                 } else {
-                    showMessage(ScreenMode::Waiting, "Waiting for Dexcom", line1Text.c_str(), "Settings at",
+                    showMessage(ScreenMode::Waiting, "Waiting for data", line1Text.c_str(), "Settings at",
                                 ipText.c_str());
                 }
             }

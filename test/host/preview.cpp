@@ -119,7 +119,7 @@ int main() {
 
     s = base(nullptr);
     s.mode = ScreenMode::Error;
-    s.title = "Dexcom login failed";
+    s.title = "Token refused";
     s.line1 = "Check the username and";
     s.line2 = "password in settings:";
     s.line3 = "http://192.168.4.47";
@@ -127,7 +127,7 @@ int main() {
 
     s = base(nullptr);
     s.mode = ScreenMode::Waiting;
-    s.title = "Waiting for Dexcom";
+    s.title = "Waiting for data";
     s.line1 = "Connected to HomeWiFi";
     s.line2 = "Settings at";
     s.line3 = "http://192.168.4.47";

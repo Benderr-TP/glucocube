@@ -10,6 +10,7 @@
 using WebServerT = ESP8266WebServer;
 
 #include "Display.h"
+#include "NightscoutParse.h"
 #include "PortalHtml.h"
 #include "Schedule.h"
 #include "Settings.h"
@@ -41,8 +42,7 @@ void sendSettings() {
     if (!allowed()) return;
     JsonDocument doc;
     doc["ssid"] = settings.wifiSsid;
-    doc["dexuser"] = settings.dexcomUsername;
-    doc["region"] = static_cast<int>(settings.region);
+    doc["site"] = settings.siteHost;
     doc["units"] = static_cast<int>(settings.units);
     doc["h24"] = settings.use24h ? 1 : 0;
     doc["tz"] = settings.timezone;
@@ -60,7 +60,7 @@ void sendSettings() {
     doc["uhigh"] = settings.limits.urgentHigh;
     // Passwords never leave the device; the page only learns whether one is stored.
     doc["hasWifiPassword"] = settings.wifiPassword.length() > 0;
-    doc["hasDexcomPassword"] = settings.dexcomPassword.length() > 0;
+    doc["hasToken"] = settings.siteToken.length() > 0;
     doc["hasAdminPassword"] = settings.adminPassword.length() > 0;
     String out;
     serializeJson(doc, out);
@@ -81,10 +81,25 @@ void save() {
         return;
     }
     if (server.arg("wifipw").length()) s.wifiPassword = server.arg("wifipw");
-    s.dexcomUsername = server.arg("dexuser");
-    s.dexcomUsername.trim();
-    if (server.arg("dexpw").length()) s.dexcomPassword = server.arg("dexpw");
-    s.region = intArg("region", 0) == 1 ? DexcomRegion::OutsideUS : DexcomRegion::US;
+    String site = server.arg("site");
+    site.trim();
+    if (site.length()) {
+        char host[100];
+        if (!nightscout::normalizeHost(site.c_str(), host, sizeof host)) {
+            server.send(400, "text/plain", "Enter the site as https://example.com, with no path.");
+            return;
+        }
+        site = host;
+    }
+    String token = server.arg("token");
+    token.trim();
+    // A saved token is only ever sent to the site it was entered for.
+    if (token.length()) {
+        s.siteToken = token;
+    } else if (site != s.siteHost) {
+        s.siteToken = "";
+    }
+    s.siteHost = site;
     s.units = intArg("units", 0) == 1 ? Units::MmolL : Units::MgDl;
     s.use24h = intArg("h24", 0) == 1;
     if (server.arg("tz").length() && server.arg("tz").length() < 64) s.timezone = server.arg("tz");
