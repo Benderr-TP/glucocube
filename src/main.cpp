@@ -12,6 +12,9 @@
 
 #include "Board.h"
 #include "DexcomClient.h"
+#include "NightscoutClient.h"
+#include "Basal.h"
+#include "Treatments.h"
 #include "Display.h"
 #include "Portal.h"
 #include "Schedule.h"
@@ -23,10 +26,22 @@ enum class Phase : uint8_t { Setup, Connecting, WaitingForClock, Running };
 
 Phase phase = Phase::Connecting;
 ReadingBuffer readings;
+TreatmentBuffer treatments;
+BasalBuffer basals;
+uint32_t lastTreatmentsMs = 0;
+bool haveTreatments = false;
+uint16_t schedSlots[48];         // scheduled basal per local half hour, u/hr x 100
+int deviceIob = 0;               // Gluroo's own IOB (devicestatus), units x 100
+bool haveDeviceIob = false;
+uint32_t deviceIobMs = 0;        // when it was fetched (it carries no time of its own)
+bool deviceIobPending = false;   // the last IOB request failed: try it first next time
+bool reloadAfterGap = false;     // data is flowing again after a gap: refetch the whole history
+size_t repostsDropped = 0;
+constexpr uint32_t DEVICE_IOB_STALE_MS = 10 * 60 * 1000UL;
 ScreenState screen;
 String ipText;
 String line1Text;
-dexcom::Result lastResult = dexcom::Result::Ok;
+dexcom::Result lastResult = dexcom::Result::Ok;  // also holds Nightscout results (same meanings)
 bool haveResult = false;
 bool credentialsRejected = false;   // stop polling until the settings change, so the account is not locked
 uint32_t connectStartedMs = 0;
@@ -59,6 +74,53 @@ String deviceName() {
 }
 bool clockSet() { return utcNow() > 1700000000; }  // after Nov 2023: NTP has answered
 
+const char* sourceName() { return settings.source == DataSource::Nightscout ? "Nightscout" : "Dexcom"; }
+
+const char* describeResult(dexcom::Result r) {
+    return settings.source == DataSource::Nightscout ? nightscout::describe(static_cast<nightscout::Result>(r))
+                                                     : dexcom::describe(r);
+}
+
+// Nightscout results map one to one onto Dexcom's, so the rest of the loop handles both alike.
+bool fetchDeviceIob() {
+    int iob = 0;
+    bool found = false;
+    if (nightscout::fetchDeviceIob(settings, iob, found) != nightscout::Result::Ok) return false;
+    haveDeviceIob = found;
+    deviceIob = iob;
+    deviceIobMs = millis();
+    return true;
+}
+
+dexcom::Result fetchNightscout(bool full) {
+    // A third TLS connection right after two others sometimes cannot connect (the low-memory network
+    // stack is still closing them), so a failed IOB request is retried first, on a fresh start.
+    bool iobDone = false;
+    if (deviceIobPending && settings.showTreatments) {
+        iobDone = fetchDeviceIob();
+        deviceIobPending = !iobDone;
+    }
+    const int64_t latestBefore = readings.empty() ? 0 : readings.latest().epoch;
+    const bool inGap = latestBefore != 0 && utcNow() - latestBefore > 10 * 60;
+    nightscout::Result r = nightscout::fetchEntries(settings, full ? (int)MAX_READINGS : 6, readings);
+    if (r != nightscout::Result::Ok) return static_cast<dexcom::Result>(r);
+    repostsDropped += readings.dropReposts();  // never let a re-posted old value pass as new
+    const bool newReading = !readings.empty() && readings.latest().epoch != latestBefore;
+    // Data is flowing again after a gap (the phone came back in range and uploaded its backlog).
+    if (full) reloadAfterGap = false;
+    else if (newReading && inGap) reloadAfterGap = true;
+    // Boluses, carbs, basal and Gluroo's IOB: with each new reading, and at least every 5 minutes.
+    if (settings.showTreatments && (full || newReading || !haveTreatments || millis() - lastTreatmentsMs > 5 * 60 * 1000UL)) {
+        const nightscout::Result t = nightscout::fetchTreatments(settings, utcNow() - TREATMENT_SECONDS, treatments, basals);
+        if (t == nightscout::Result::Ok) {
+            haveTreatments = true;
+            lastTreatmentsMs = millis();
+        }
+        if (!iobDone) deviceIobPending = !fetchDeviceIob();
+    }
+    return dexcom::Result::Ok;
+}
+
 String statusJson() {
     JsonDocument doc;
     doc["version"] = GLUCOCUBE_VERSION;
@@ -67,7 +129,31 @@ String statusJson() {
     doc["ip"] = ipText;
     doc["hostname"] = deviceName() + ".local";
     doc["rssi"] = WiFi.RSSI();
-    doc["dexcom"] = !settings.hasDexcom() ? "not set up" : haveResult ? dexcom::describe(lastResult) : "starting";
+    doc["source"] = sourceName();
+    doc["dexcom"] = !settings.hasSource() ? "not set up" : haveResult ? describeResult(lastResult) : "starting";
+    if (settings.source == DataSource::Nightscout) {
+        const nightscout::Diag& n = nightscout::lastDiag();
+        JsonObject nd = doc["nsLast"].to<JsonObject>();
+        nd["step"] = n.step;
+        nd["http"] = n.httpStatus;
+        nd["items"] = n.items;
+        nd["sslError"] = n.sslError;
+        nd["heapBefore"] = n.heapBefore;
+        nd["maxBlockBefore"] = n.maxBlockBefore;
+        nd["tlsBuffer"] = n.tlsBuffer;
+        nd["heapDuring"] = n.heapDuring;
+        doc["treatments"] = treatments.size();
+        doc["basals"] = basals.size();
+        doc["repostsDropped"] = repostsDropped;
+        if (haveTreatments) {
+            doc["iobCounted"] = iobCenti(treatments, utcNow(), settings.iobMinutes) / 100.0;
+            doc["activeCarbs"] = carbsOnBoard(treatments, utcNow(), settings.carbMinutes, settings.carbPeakMin);
+        }
+        if (haveDeviceIob) {
+            doc["iob"] = deviceIob / 100.0;
+            doc["iobAgeSeconds"] = (millis() - deviceIobMs) / 1000;
+        }
+    }
     if (!readings.empty()) {
         doc["sgv"] = readings.latest().mgdl;
         doc["readingAgeSeconds"] = utcNow() - readings.latest().epoch;
@@ -128,14 +214,16 @@ uint32_t msUntilNextReading() {
 }
 
 void fetchIfDue() {
-    if (credentialsRejected || !settings.hasDexcom()) return;
+    if (credentialsRejected || !settings.hasSource()) return;
     if ((int32_t)(millis() - nextFetchMs) < 0) return;
 
-    const bool full = readings.empty() || millis() - lastFullFetchMs >= FULL_REFRESH_MS;
+    const bool full = readings.empty() || millis() - lastFullFetchMs >= FULL_REFRESH_MS || reloadAfterGap;
     const size_t before = readings.size();
     const int64_t latestBefore = readings.empty() ? 0 : readings.latest().epoch;
     display::releaseBuffer();  // gives TLS room for the full 16 KB receive buffer
-    const dexcom::Result r = full ? dexcom::fetch(settings, 180, 40, readings) : dexcom::fetch(settings, 15, 3, readings);
+    const dexcom::Result r = settings.source == DataSource::Nightscout ? fetchNightscout(full)
+                             : full ? dexcom::fetch(settings, 180, 40, readings)
+                                    : dexcom::fetch(settings, 15, 3, readings);
     dirty = true;  // redraw (and take the drawing buffer back)
     lastResult = r;
     haveResult = true;
@@ -146,7 +234,9 @@ void fetchIfDue() {
         if (readings.size() != before || (!readings.empty() && readings.latest().epoch != latestBefore)) dirty = true;
         nextFetchMs = millis() + msUntilNextReading();
         if (readings.empty()) {
-            showMessage(ScreenMode::Waiting, "No recent readings", "Dexcom has no data from", "the last 3 hours.",
+            showMessage(ScreenMode::Waiting, "No recent readings",
+                        settings.source == DataSource::Nightscout ? "Nightscout has no data from" : "Dexcom has no data from",
+                        "the last 3 hours.",
                         ipText.c_str());
             nextFetchMs = millis() + RETRY_MS;
         } else {
@@ -154,13 +244,19 @@ void fetchIfDue() {
         }
     } else if (r == dexcom::Result::BadCredentials) {
         credentialsRejected = true;
-        showMessage(ScreenMode::Error, "Dexcom login failed", "Check the username and", "password in settings:",
-                    ipText.c_str());
+        if (settings.source == DataSource::Nightscout) {
+            showMessage(ScreenMode::Error, "Nightscout token rejected", "Check the URL and", "token in settings:",
+                        ipText.c_str());
+        } else {
+            showMessage(ScreenMode::Error, "Dexcom login failed", "Check the username and", "password in settings:",
+                        ipText.c_str());
+        }
     } else {
         // Keep showing the last readings; they turn gray when they get old.
         nextFetchMs = millis() + RETRY_MS;
         if (readings.empty()) {
-            showMessage(ScreenMode::Waiting, "Waiting for Dexcom", dexcom::describe(r), "Retrying every minute",
+            showMessage(ScreenMode::Waiting, settings.source == DataSource::Nightscout ? "Waiting for Nightscout" : "Waiting for Dexcom",
+                        describeResult(r), "Retrying every minute",
                         ipText.c_str());
         }
     }
@@ -221,7 +317,15 @@ void updateClockFields() {
         localtime_r(&t, &local);
         screen.hour = local.tm_hour;
         screen.minute = local.tm_min;
+        // Local minus UTC, for the basal schedule (which is in local time).
+        int32_t off = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec - (int32_t)(screen.now % 86400);
+        if (off > 14 * 3600) off -= 86400;
+        if (off < -12 * 3600) off += 86400;
+        screen.utcOffset = off;
     }
+    screen.haveDeviceIob = haveDeviceIob;
+    screen.deviceIobCenti = deviceIob;
+    screen.iobStale = haveDeviceIob && millis() - deviceIobMs > DEVICE_IOB_STALE_MS;
 }
 
 uint8_t scheduledBrightness() {
@@ -264,6 +368,18 @@ void setup() {
     display::begin(settings.panel);
 
     screen.readings = &readings;
+    screen.treatments = settings.source == DataSource::Nightscout && settings.showTreatments ? &treatments : nullptr;
+    screen.iobMinutes = settings.iobMinutes;
+    screen.basals = &basals;
+    screen.carbMinutes = settings.carbMinutes;
+    screen.carbPeakMin = settings.carbPeakMin;
+    screen.insulinDiaMin = settings.insulinDiaMin;
+    screen.insulinPeakMin = settings.insulinPeakMin;
+    screen.isf = settings.isf;
+    screen.carbRatio = settings.carbRatio;
+    screen.schedCenti = parseBasalSchedule(settings.basalSchedule.c_str(), schedSlots) ? schedSlots : nullptr;
+    screen.forecast = settings.forecast;
+    screen.staleMinutes = settings.staleMinutes;
     screen.limits = settings.limits;
     screen.units = settings.units;
     screen.use24h = settings.use24h;
@@ -306,12 +422,13 @@ void loop() {
             if (clockSet()) {
                 phase = Phase::Running;
                 nextFetchMs = millis();
-                if (!settings.hasDexcom()) {
-                    showMessage(ScreenMode::Error, "Dexcom not set up", "Enter the Dexcom login", "in settings:",
+                if (!settings.hasSource()) {
+                    showMessage(ScreenMode::Error, "Glucose source not set up", "Enter Dexcom or Nightscout", "in settings:",
                                 ipText.c_str());
                 } else {
-                    showMessage(ScreenMode::Waiting, "Waiting for Dexcom", line1Text.c_str(), "Settings at",
-                                ipText.c_str());
+                    showMessage(ScreenMode::Waiting,
+                                settings.source == DataSource::Nightscout ? "Waiting for Nightscout" : "Waiting for Dexcom",
+                                line1Text.c_str(), "Settings at", ipText.c_str());
                 }
             }
             break;

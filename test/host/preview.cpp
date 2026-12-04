@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "Basal.h"
 #include "Render.h"
 
 static const int BAND_H = 40;  // the firmware's band height
@@ -107,6 +108,129 @@ int main() {
     s = base(&low);
     s.view = View::LargeValue;
     render("16-large-LOW", s);
+
+    // Nightscout / Gluroo: boluses, carbs, the active carbs | IOB pill, estimate, carb and insulin curves,
+    // forecast and stale data, with the default CF / CR / basal schedule.
+    static uint16_t sched[48];
+    parseBasalSchedule("0:00=2.2,6:30=1.8,12:00=2.2,17:00=2.2,22:00=2.1", sched);
+    auto gluroo = [&](ScreenState st) {
+        st.isf = 35;
+        st.carbRatio = 5;
+        st.schedCenti = sched;
+        st.utcOffset = -6 * 3600;
+        return st;
+    };
+    auto treat = [](TreatmentBuffer& tb, int minAgo, double units, int carbs, const char* tag, bool automatic = false) {
+        Treatment t;
+        t.epoch = NOW - minAgo * 60;
+        t.insulinCenti = (uint16_t)lround(units * 100);
+        t.carbs = (uint16_t)carbs;
+        t.automatic = automatic;
+        snprintf(t.tag, sizeof t.tag, "%s", tag);
+        tb.add(t);
+    };
+    ReadingBuffer meal = series([](double t) { return t > 0.62 ? 118 + 3 * sin(t * 9) : t > 0.4 ? 118 + (0.62 - t) * 250 : 173 - (0.4 - t) * 115; },
+                                Trend::FortyFiveDown);
+    TreatmentBuffer mealT;
+    treat(mealT, 112, 6.5, 0, "");
+    treat(mealT, 110, 0, 45, "Pizza, 2 slices");
+    treat(mealT, 75, 0.6, 0, "", true);
+    treat(mealT, 50, 0.4, 0, "", true);
+    treat(mealT, 30, 0, 15, "Apple");
+    s = gluroo(base(&meal));
+    s.treatments = &mealT;
+    render("17-ns-meal", s);
+
+    ReadingBuffer corr = series([](double t) { return t > 0.7 ? 200 + (1 - t) * 50 : 215 - (0.7 - t) * 105; }, Trend::FortyFiveDown);
+    TreatmentBuffer corrT;
+    treat(corrT, 300, 5.0, 60, "Breakfast");
+    treat(corrT, 160, 0.5, 0, "", true);
+    treat(corrT, 125, 2.8, 0, "");
+    treat(corrT, 95, 0.3, 0, "", true);
+    s = gluroo(base(&corr));
+    s.treatments = &corrT;
+    render("18-ns-correction", s);
+
+    TreatmentBuffer noneT;
+    s = gluroo(base(&steady));
+    s.treatments = &noneT;
+    render("19-ns-no-insulin", s);
+
+    // Basal: on schedule, then Control-IQ raising it after the meal.
+    BasalBuffer mealB;
+    for (int m = 400; m >= 0; m -= 15) {
+        BasalRate br;
+        br.epoch = (uint32_t)(NOW - m * 60);
+        br.centi = m < 100 && m > 40 ? 330 : 220;
+        mealB.add(br);
+    }
+    // A meal 40 minutes ago, bolused late: rising, carbs still outpacing insulin.
+    ReadingBuffer lunch = series([](double t) { return t > 0.24 ? 112 + 4 * sin(t * 11) : 112 + (0.24 - t) * 330; },
+                                 Trend::FortyFiveUp);
+    TreatmentBuffer lunchT;
+    treat(lunchT, 42, 0, 60, "Pasta");
+    treat(lunchT, 30, 8.0, 0, "");
+    treat(lunchT, 150, 0.5, 0, "", true);
+    s = gluroo(base(&lunch));
+    s.treatments = &lunchT;
+    s.basals = &mealB;
+    render("20-gluroo-meal-rising", s);
+
+    // Big correction on board after a high: the forecast heads for a low.
+    ReadingBuffer drop = series([](double t) { return t > 0.5 ? 240 + (1 - t) * 30 : 255 - (0.5 - t) * 190; },
+                                Trend::SingleDown);
+    TreatmentBuffer dropT;
+    treat(dropT, 95, 6.0, 0, "");
+    treat(dropT, 50, 2.0, 0, "");
+    s = gluroo(base(&drop));
+    s.treatments = &dropT;
+    s.basals = &mealB;
+    render("21-gluroo-forecast-low", s);
+
+    // Gluroo's own IOB (negative: basal withheld) and nothing else on board.
+    s = gluroo(base(&steady));
+    s.treatments = &noneT;
+    s.haveDeviceIob = true;
+    s.deviceIobCenti = -40;
+    render("22-gluroo-negative-iob", s);
+
+    // The phone lost the pump/sensor 23 minutes ago: NO NEW BG, gray pill, hatched gap, no forecast.
+    ReadingBuffer lost = series([](double t) { return 150 + (1 - t) * 30; }, Trend::FortyFiveUp, 23);
+    s = gluroo(base(&lost));
+    s.treatments = &lunchT;
+    s.basals = &mealB;
+    render("23-gluroo-stale", s);
+
+    // Over an hour with nothing new: the value is not shown at all.
+    ReadingBuffer gone = series([](double t) { return 150 + (1 - t) * 30; }, Trend::Flat, 75);
+    s = gluroo(base(&gone));
+    s.treatments = &lunchT;
+    render("24-gluroo-no-data-75min", s);
+    s.view = View::LargeValue;
+    render("25-large-no-data-75min", s);
+
+    // BG is current but Gluroo's IOB has not refreshed: no estimate.
+    s = gluroo(base(&lunch));
+    s.treatments = &lunchT;
+    s.basals = &mealB;
+    s.haveDeviceIob = true;
+    s.deviceIobCenti = 720;
+    s.iobStale = true;
+    render("26-gluroo-iob-old", s);
+
+    // Forecast off: the estimate uses BG - IOB x CF + AC x CF / CR.
+    s = gluroo(base(&lunch));
+    s.treatments = &lunchT;
+    s.basals = &mealB;
+    s.forecast = false;
+    render("27-gluroo-forecast-off", s);
+
+    // 12 minutes old: the age turns orange before the stale limit.
+    ReadingBuffer late = series([](double t) { return 130 + 10 * sin(t * 4); }, Trend::Flat, 12);
+    s = gluroo(base(&late));
+    s.treatments = &lunchT;
+    s.basals = &mealB;
+    render("28-gluroo-12min-warn", s);
 
     s = base(nullptr);
     s.mode = ScreenMode::Setup;

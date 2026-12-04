@@ -6,6 +6,7 @@ static const char PAGE_SETTINGS[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GlucoCube settings</title>
 <style>
+[hidden]{display:none!important}
 :root{--bg:#0f1316;--card:#171d21;--fg:#e8edf0;--muted:#94a2ab;--line:#2a343b;--accent:#38c172;--warn:#f0b429}
 @media (prefers-color-scheme:light){:root{--bg:#f2f5f7;--card:#fff;--fg:#162026;--muted:#5c6b74;--line:#d6dee3;--accent:#198754;--warn:#a86b00}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,sans-serif}
@@ -27,7 +28,27 @@ a{color:var(--accent)}
 <small>2.4 GHz networks only.</small></label>
 <label>Password<input id="wifipw" name="wifipw" type="password" autocomplete="new-password"><small id="wifipwHint"></small></label>
 </section>
-<section><h2>Dexcom Share</h2>
+<section><h2>Glucose source</h2>
+<label>Read glucose from<select id="src" name="src" onchange="srcChanged()"><option value="0">Dexcom Share</option><option value="1">Nightscout or Gluroo (adds boluses and carbs)</option></select></label>
+</section>
+<section id="nsSection"><h2>Nightscout / Gluroo</h2>
+<p>For Gluroo, open Gluroo &gt; Menu &gt; Settings &gt; Global Connect (Nightscout) and copy the URL and the API secret token.</p>
+<label>URL<input id="nsurl" name="nsurl" placeholder="https://abc123.ns.gluroo.com" autocomplete="off"></label>
+<label>Token or API secret<input id="nstoken" name="nstoken" type="password" autocomplete="new-password"><small id="nstokenHint"></small></label>
+<div class="row"><label>Boluses, carbs and IOB<select id="treat" name="treat"><option value="1">Show</option><option value="0">Hide</option></select></label>
+<label>Insulin duration (hours)<input id="iobmin" name="iobmin" type="number" min="2" max="8" step="0.5"></label></div>
+<small>IOB comes from Gluroo when it sends one; otherwise it is counted on the cube from boluses only. Dose from your pump's own IOB.</small>
+<h2>Carbs, insulin and forecast</h2>
+<p>Used for active carbs (AC), the carb and insulin curves on the graph, and the estimate. Enter the values from your pump profile.</p>
+<div class="row"><label>Correction factor (mg/dL per unit)<input id="isf" name="isf" type="number" min="0" max="400"><small>0 hides the estimate and forecast.</small></label>
+<label>Carb ratio (grams per unit)<input id="cr" name="cr" type="number" min="1" max="100"></label></div>
+<div class="row"><label>Carbs absorbed over (hours)<input id="carbmin" name="carbmin" type="number" min="1" max="8" step="0.5"></label>
+<label>Fastest absorption after (minutes)<input id="cpeak" name="cpeak" type="number" min="15" max="240"></label></div>
+<label>Scheduled basal, local time<input id="sched" name="sched" placeholder="0:00=2.2,6:30=1.8,12:00=2.2" autocomplete="off"><small>Basal above or below this counts as extra or missing insulin.</small></label>
+<p style="border:2px solid #c00;background:#fee;color:#600;padding:6px"><b>&#9888; Forecast warning:</b> the forecast depends entirely on every carb eaten being logged in Gluroo. Carbs eaten but not logged (snacks, drinks, glucose tabs) make it read low; exercise, illness and stress are not in it at all. It is a picture, not a dosing tool.</p>
+<label>Forecast line for the next hour<select id="forecast" name="forecast"><option value="1">Show</option><option value="0">Hide</option></select></label>
+</section>
+<section id="dexSection"><h2>Dexcom Share</h2>
 <p>Use the Dexcom account of the person wearing the sensor (the login in their Dexcom G6/G7 app), not a Follow account. Share must be on in their app.</p>
 <label>Username, email or phone<input id="dexuser" name="dexuser" autocomplete="off"></label>
 <label>Password<input id="dexpw" name="dexpw" type="password" autocomplete="new-password"><small id="dexpwHint"></small></label>
@@ -57,6 +78,7 @@ a{color:var(--accent)}
 <label>Low<input id="low" name="low" type="number" min="50" max="150"></label>
 <label>High<input id="high" name="high" type="number" min="120" max="300"></label>
 <label>Urgent high<input id="uhigh" name="uhigh" type="number" min="150" max="400"></label></div>
+<label>Show "NO NEW BG" after (minutes)<input id="stale" name="stale" type="number" min="6" max="60"><small>The value is struck through and the arrow hidden; after an hour it is not shown at all.</small></label>
 </section>
 <section><h2>Settings password</h2>
 <p>Optional. When set, this page and firmware updates ask for user <b>admin</b> and this password.</p>
@@ -68,19 +90,22 @@ a{color:var(--accent)}
 <p><a href="/update">Update firmware</a></p>
 </main><script>
 const $=id=>document.getElementById(id)
+function srcChanged(){const ns=$("src").value=="1";$("nsSection").hidden=!ns;$("dexSection").hidden=ns}
 const keepHint="Saved. Leave empty to keep it."
 async function load(){
   try{
     const s=await (await fetch("/api/settings")).json()
-    for(const k of ["ssid","dexuser","region","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
+    for(const k of ["ssid","dexuser","region","src","nsurl","treat","iobmin","isf","cr","carbmin","cpeak","sched","forecast","stale","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
     $("ndim").checked=!!s.ndim
     $("nbrightOut").textContent=$("nbright").value+"%"
     $("wifipwHint").textContent=s.hasWifiPassword?keepHint:""
     $("dexpwHint").textContent=s.hasDexcomPassword?keepHint:""
+    $("nstokenHint").textContent=s.hasNsToken?keepHint:""
+    srcChanged()
     $("adminHint").textContent=s.hasAdminPassword?"A password is set. Leave empty to keep it.":"No password set."
     $("brightOut").textContent=$("bright").value+"%"
     const st=await (await fetch("/api/status")).json()
-    $("status").textContent=`${st.board} · v${st.version} · ${st.wifi} · Dexcom: ${st.dexcom}`
+    $("status").textContent=`${st.board} · v${st.version} · ${st.wifi} · ${st.source||"Dexcom"}: ${st.dexcom}`
   }catch(e){$("status").textContent="Could not load settings."}
   try{
     const nets=await (await fetch("/api/scan")).json()

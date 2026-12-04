@@ -1,5 +1,7 @@
 #include "Portal.h"
 
+#include "Basal.h"
+
 #include <ArduinoJson.h>
 #include <DNSServer.h>
 
@@ -43,6 +45,17 @@ void sendSettings() {
     doc["ssid"] = settings.wifiSsid;
     doc["dexuser"] = settings.dexcomUsername;
     doc["region"] = static_cast<int>(settings.region);
+    doc["src"] = static_cast<int>(settings.source);
+    doc["nsurl"] = settings.nsUrl;
+    doc["treat"] = settings.showTreatments ? 1 : 0;
+    doc["iobmin"] = settings.iobMinutes / 60.0;
+    doc["isf"] = settings.isf;
+    doc["cr"] = settings.carbRatio;
+    doc["carbmin"] = settings.carbMinutes / 60.0;
+    doc["cpeak"] = settings.carbPeakMin;
+    doc["sched"] = settings.basalSchedule;
+    doc["forecast"] = settings.forecast ? 1 : 0;
+    doc["stale"] = settings.staleMinutes;
     doc["units"] = static_cast<int>(settings.units);
     doc["h24"] = settings.use24h ? 1 : 0;
     doc["tz"] = settings.timezone;
@@ -61,6 +74,7 @@ void sendSettings() {
     // Passwords never leave the device; the page only learns whether one is stored.
     doc["hasWifiPassword"] = settings.wifiPassword.length() > 0;
     doc["hasDexcomPassword"] = settings.dexcomPassword.length() > 0;
+    doc["hasNsToken"] = settings.nsToken.length() > 0;
     doc["hasAdminPassword"] = settings.adminPassword.length() > 0;
     String out;
     serializeJson(doc, out);
@@ -85,6 +99,36 @@ void save() {
     s.dexcomUsername.trim();
     if (server.arg("dexpw").length()) s.dexcomPassword = server.arg("dexpw");
     s.region = intArg("region", 0) == 1 ? DexcomRegion::OutsideUS : DexcomRegion::US;
+    s.source = intArg("src", 0) == 1 ? DataSource::Nightscout : DataSource::Dexcom;
+    s.nsUrl = server.arg("nsurl");
+    s.nsUrl.trim();
+    if (server.arg("nstoken").length()) s.nsToken = server.arg("nstoken");
+    if (server.arg("nstokenclear") == "1") s.nsToken = "";
+    s.showTreatments = intArg("treat", 1) == 1;
+    if (server.hasArg("iobmin") && server.arg("iobmin").length())
+        s.iobMinutes = (uint16_t)constrain((int)lroundf(server.arg("iobmin").toFloat() * 60), 120, 480);
+    if (server.hasArg("isf") && server.arg("isf").length()) s.isf = constrain(intArg("isf", s.isf), 0, 400);
+    if (server.hasArg("cr") && server.arg("cr").length()) s.carbRatio = constrain(intArg("cr", s.carbRatio), 1, 100);
+    if (server.hasArg("carbmin") && server.arg("carbmin").length())
+        s.carbMinutes = (uint16_t)constrain((int)lroundf(server.arg("carbmin").toFloat() * 60), 60, 480);
+    if (server.hasArg("cpeak") && server.arg("cpeak").length())
+        s.carbPeakMin = constrain(intArg("cpeak", s.carbPeakMin), 15, s.carbMinutes - 15);
+    if (server.hasArg("sched")) {
+        String sched = server.arg("sched");
+        sched.trim();
+        uint16_t slots[48];
+        if (sched.length() > 0 && (sched.length() > 160 || !parseBasalSchedule(sched.c_str(), slots))) {
+            server.send(400, "text/plain", "Scheduled basal: use time=rate pairs, e.g. 0:00=2.2,6:30=1.8");
+            return;
+        }
+        s.basalSchedule = sched;
+    }
+    s.forecast = intArg("forecast", s.forecast ? 1 : 0) == 1;
+    if (server.hasArg("stale") && server.arg("stale").length()) s.staleMinutes = constrain(intArg("stale", 15), 6, 60);
+    if (s.source == DataSource::Nightscout && s.nsUrl.length() == 0) {
+        server.send(400, "text/plain", "Enter the Nightscout or Gluroo URL.");
+        return;
+    }
     s.units = intArg("units", 0) == 1 ? Units::MmolL : Units::MgDl;
     s.use24h = intArg("h24", 0) == 1;
     if (server.arg("tz").length() && server.arg("tz").length() < 64) s.timezone = server.arg("tz");

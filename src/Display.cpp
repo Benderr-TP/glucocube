@@ -46,6 +46,7 @@ void reconfigure(const PanelConfig& cfg) { startPanel(cfg); }
 void releaseBuffer() {
     delete band;
     band = nullptr;
+    renderReleaseCache();
 }
 
 void testPattern(const String& label, uint32_t holdMs) {

@@ -48,10 +48,14 @@ The screen shows **Welcome to GlucoCube**:
 
 1. On your phone, join the WiFi network **GlucoCube-Setup**. The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
 2. Choose your WiFi network and enter its password.
-3. Enter the Dexcom Share login and choose the account region.
-4. Check the display settings and glucose limits, then tap **Save and restart**.
+3. Choose the glucose source:
+   - **Dexcom Share:** enter the sensor wearer's Dexcom login and choose the account region.
+   - **Nightscout or Gluroo:** enter the URL and the access token. In Gluroo they are under Menu > Settings > Global Connect (Nightscout). Then enter the correction factor, carb ratio, carb absorption time and scheduled basal from your pump profile. They drive the active carbs, the estimate and the forecast, so **replace the defaults with your own**.
+4. Check the display settings, the glucose limits and when a reading counts as stale, then tap **Save and restart**.
 
-![GlucoCube settings: WiFi and Dexcom Share](img/install/05-settings-top.jpg)
+![GlucoCube settings: WiFi and glucose source](img/install/05-settings-top.jpg)
+
+![GlucoCube settings: Nightscout / Gluroo, carbs, insulin and forecast](img/install/05b-settings-nightscout.jpg)
 
 ![GlucoCube settings: units, time zone, daytime brightness and night dimming](img/install/06-settings-display.jpg)
 
@@ -101,14 +105,19 @@ Open **Update firmware** at the bottom of the settings page, or `http://<clock's
 | `brightnessNow` | The brightness in use (day or night level) |
 | `resetReason` | Why the clock last restarted. Anything other than a power-on or software restart means a crash |
 | `dexcomLast` | Details of the last Dexcom request, useful when reporting a problem |
+| `nsLast` | Details of the last Nightscout/Gluroo request: `http` status, `sslError`, and memory before and during it |
+| `treatments`, `basals`, `iob`, `activeCarbs` | What came from Nightscout/Gluroo: boluses and carbs, basal rates, insulin and carbs on board |
 
-The clock's web pages pause for up to 20 seconds while it fetches from Dexcom, every 5 minutes. If a page doesn't load, try again a moment later.
+The clock's web pages pause for up to 20 seconds while it fetches, every 5 minutes. If a page doesn't load, try again a moment later.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| The number is gray and crossed out | Dexcom has had no new reading for 15 minutes. Check the sensor and the phone running the Dexcom app. The clock catches up by itself. |
+| The number is gray and crossed out, **NO NEW BG** | No new reading for 15 minutes (the stale setting). Check the sensor and the phone running the Dexcom or Gluroo app. The clock catches up by itself. After an hour the value shows as `---`. |
+| **Cannot reach Nightscout** | Check the URL. `/api/status` → `nsLast` shows the details: `http` 401 means the token is wrong; -1 with an `sslError` means the secure connection failed. |
+| Pill shows **0g \| 0u**, no boluses or basal | Nightscout/Gluroo has no pump or meal data for the last 8 hours. Check that the pump is syncing in the Gluroo app. |
+| **IOB old** next to the pill | Gluroo's insulin on board could not be refreshed for 10 minutes; the pill is gray until it is. |
 | **Dexcom login failed** | The username or password is wrong, or it's a Follow account. Fix it in the settings. The clock stops trying until the settings change, so it can't lock the account. |
 | **Can't join WiFi** or **WiFi lost** | After 3 minutes without WiFi, the clock opens the **GlucoCube-Setup** hotspot again while it keeps retrying. Join it to fix the WiFi settings. It closes by itself when WiFi comes back. |
 | Backlight on, screen blank | The panel needs different SPI settings. Try `http://<clock's IP>/api/panel?mode=3&label=1`, or `mode=0`, and watch for a numbered test pattern. Add `&save=1` to the one that works. |

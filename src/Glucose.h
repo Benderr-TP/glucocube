@@ -36,8 +36,9 @@ struct Limits {
     int16_t urgentHigh = 250;
 };
 
-// Readings arrive every 5 minutes and the screen shows 3 hours, plus room for a late duplicate.
-constexpr size_t MAX_READINGS = 40;
+// Readings arrive every 5 minutes and the screen shows 3 hours. Gluroo sends about 21 an hour (some
+// readings twice, seconds apart, from a second uploader), so 3 hours there is about 63.
+constexpr size_t MAX_READINGS = 72;
 constexpr int64_t HISTORY_SECONDS = 3 * 60 * 60;
 
 // Oldest first, unique by epoch.
@@ -77,6 +78,29 @@ public:
     }
 
     void clear() { count_ = 0; }
+
+    // When Gluroo loses the sensor it keeps re-publishing the last value with a new timestamp every
+    // 10-18 minutes, so a 2-hour-old value can look 13 minutes old. Real readings come every 5 minutes
+    // (often twice, seconds apart) and the value nearly always moves. So: a reading with the same value
+    // as the one before it, after a gap of more than REPOST_GAP, is a re-post, and so is every repeat
+    // of that value after it. They are removed. Returns how many were removed.
+    static constexpr int64_t REPOST_GAP = 450;  // 7.5 minutes
+    size_t dropReposts() {
+        size_t out = 0, removed = 0;
+        bool reposting = false;
+        for (size_t i = 0; i < count_; i++) {
+            if (i > 0 && items_[i].mgdl == items_[i - 1].mgdl &&
+                (reposting || items_[i].epoch - items_[i - 1].epoch > REPOST_GAP)) {
+                reposting = true;
+                removed++;
+                continue;
+            }
+            reposting = false;
+            items_[out++] = items_[i];
+        }
+        count_ = out;
+        return removed;
+    }
 
 private:
     Reading items_[MAX_READINGS];

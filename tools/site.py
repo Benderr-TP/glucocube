@@ -25,7 +25,12 @@ SCENARIOS = [
     ("falling", "Falling fast", "53 mg/dL, falling fast", "04-falling"),
     ("low", "Below sensor range", "Dexcom reports LOW", "05-urgent-low-LOW"),
     ("mmol", "mmol/L units", "9.4 mmol/L, rising slowly", "06-mmol"),
-    ("stale", "Reading is old", "Last reading 23 min ago", "07-stale"),
+    ("stale", "Reading is old", "23 min without a new reading: crossed out, NO NEW BG", "07-stale"),
+    ("gluroo-meal", "Gluroo: after a meal", "Rising, 49 g active carbs and 7.5 u on board, heading for 258", "20-gluroo-meal-rising"),
+    ("gluroo-correction", "Gluroo: correction working", "Coming down after a 2.8 u correction, heading for 102", "18-ns-correction"),
+    ("gluroo-low", "Gluroo: forecast low", "Lots of insulin on board: the forecast runs below range", "21-gluroo-forecast-low"),
+    ("gluroo-stale", "Gluroo: no new readings", "Crossed out, carbs and insulin grayed, gap hatched, no forecast", "23-gluroo-stale"),
+    ("gone", "No data for an hour", "Too old to show: the value becomes ---", "24-gluroo-no-data-75min"),
     ("setup", "First start", "Setup hotspot instructions", "09-setup"),
     ("error", "Login problem", "Dexcom rejected the login", "10-error"),
     ("waiting", "Waiting for data", "Online, no reading yet", "11-waiting"),
@@ -59,7 +64,7 @@ TEMPLATE = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GlucoCube: Dexcom glucose on a Smart Weather Clock</title>
-<meta name="description" content="Open-source firmware that turns an $11 ESP8266 Smart Weather Clock into a Dexcom Share glucose display.">
+<meta name="description" content="Open-source firmware that turns an $11 ESP8266 Smart Weather Clock into a glucose display for Dexcom Share, Nightscout or Gluroo.">
 <style>
 :root {
   --bg: #eef2f3; --surface: #ffffff; --fg: #142026; --muted: #56656d; --line: #d3dde1;
@@ -153,8 +158,8 @@ footer { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-to
 <main class="wrap">
   <header>
     <div class="eyebrow">GlucoCube · open-source firmware</div>
-    <h1>Dexcom glucose on an $11 desk clock</h1>
-    <p class="lede">GlucoCube turns the ESP8266 "Smart Weather Clock" into a Dexcom Share glucose display: the current value in its range colour, the trend arrow, the change since the last reading, and a 3-hour graph. No server, phone app or Nightscout site is needed.</p>
+    <h1>Glucose on an $11 desk clock</h1>
+    <p class="lede">GlucoCube turns the ESP8266 "Smart Weather Clock" into a glucose display: the current value in its range colour, the trend arrow, the change since the last reading, and a 3-hour graph. It reads Dexcom Share directly, with no server needed, or a Nightscout site such as Gluroo Global Connect, which adds boluses, carbs, insulin on board and a one-hour forecast.</p>
     <div class="actions">
       <a class="btn primary" href="__REPO_URL__/releases/latest">Download v__VERSION__</a>
       <a class="btn" href="__REPO_URL__/blob/main/docs/INSTALL-SMART-WEATHER-CLOCK.md">Install guide</a>
@@ -184,8 +189,9 @@ footer { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-to
   </section>
 
   <section class="features" aria-label="Features">
-    <div class="card"><h3>Reads Dexcom Share directly</h3><p>Logs in with the sensor wearer's Dexcom account over an encrypted, certificate-checked connection, and picks up each new reading within about a minute.</p></div>
-    <div class="card"><h3>Never shows an old number as current</h3><p>After 15 minutes without a new reading the value turns gray and is crossed out, and the arrow disappears.</p></div>
+    <div class="card"><h3>Reads Dexcom Share directly</h3><p>Logs in with the sensor wearer's Dexcom account over an encrypted, certificate-checked connection, and picks up each new reading within about a minute. No server needed.</p></div>
+    <div class="card"><h3>Nightscout and Gluroo</h3><p>Boluses and carbs on the graph, an active carbs | insulin on board pill, and where BG is heading: a dotted one-hour forecast and an estimate, from carbs being absorbed minus insulin acting. It is only as good as the logged carbs.</p></div>
+    <div class="card"><h3>Never shows an old number as current</h3><p>After 15 minutes without a new reading the value is crossed out, the arrow hidden and NO NEW BG shown; after an hour it is not shown at all. Gluroo's re-posted old values are recognised and ignored.</p></div>
     <div class="card"><h3>Night dimming</h3><p>Set a daytime brightness and a dimmer night level with start and end times. Sliders change the screen as you drag them; no restart needed.</p></div>
     <div class="card"><h3>Set up from a phone</h3><p>The clock opens a setup hotspot with a settings page on first start, and again after 3 minutes without WiFi, so a new router is easy to fix.</p></div>
     <div class="card"><h3>Updates from the browser</h3><p>Install new versions from the clock's own update page. Each clock answers at its own <code>glucocube-&lt;id&gt;.local</code> address.</p></div>
@@ -197,7 +203,7 @@ footer { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-to
     <ol class="steps">
       <li><h3>Check the clock</h3><p>Open <code>http://&lt;clock's address&gt;/update</code>. The stock firmware shows an ElegantOTA page with an ESP8266 badge.</p></li>
       <li><h3>Upload GlucoCube</h3><p>Pick <code>glucocube-__VERSION__.bin.gz</code> from the <a href="__REPO_URL__/releases/latest">latest release</a>. It installs in about 15 seconds.</p></li>
-      <li><h3>Set it up</h3><p>Join the <b>GlucoCube-Setup</b> WiFi on your phone, enter your WiFi and Dexcom Share login, and save.</p></li>
+      <li><h3>Set it up</h3><p>Join the <b>GlucoCube-Setup</b> WiFi on your phone, enter your WiFi and either your Dexcom Share login or your Nightscout/Gluroo URL and token, and save.</p></li>
     </ol>
     <p class="hint">The <a href="__REPO_URL__/blob/main/docs/INSTALL-SMART-WEATHER-CLOCK.md">install guide</a> has screenshots of every step. The stock firmware can't be restored unless you back it up over serial first.</p>
   </section>
@@ -224,7 +230,7 @@ footer { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-to
   </section>
 
   <footer>
-    <p class="disclaimer"><b>Not a medical device.</b> GlucoCube is a hobby project, not approved or cleared by any regulator, and not affiliated with Dexcom or the clock's maker. It can show old, delayed or missing data. Never use it for treatment decisions or as your only alert; keep using your Dexcom app and its alarms.</p>
+    <p class="disclaimer"><b>Not a medical device.</b> GlucoCube is a hobby project, not approved or cleared by any regulator, and not affiliated with Dexcom, Gluroo, Nightscout or the clock's maker. It can show old, delayed or missing data, and its forecast and estimate miss anything not logged. Never use it for treatment decisions or as your only alert; keep using your CGM app and its alarms.</p>
     <p class="disclaimer">On the real panel, colours are brighter than in photos: phone cameras often turn the red into orange and the dark green band into bright green.</p>
     <div class="actions"><a href="__REPO_URL__">GitHub</a><a href="__REPO_URL__/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a><span class="tag">v__VERSION__</span></div>
   </footer>

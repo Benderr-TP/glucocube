@@ -2,8 +2,12 @@
 #include <cstdio>
 #include <cstring>
 
+#include "Basal.h"
 #include "DexcomParse.h"
+#include "Forecast.h"
 #include "Glucose.h"
+#include "NightscoutParse.h"
+#include "Treatments.h"
 #include "Schedule.h"
 
 static int failures = 0;
@@ -53,10 +57,11 @@ static void testLevelsAndFormat() {
 
 static void testBuffer() {
     ReadingBuffer rb;
-    for (int i = 0; i < 50; i++) rb.add({1000 + i * 300, (int16_t)(100 + i), Trend::Flat});
+    const int n = (int)MAX_READINGS + 10;
+    for (int i = 0; i < n; i++) rb.add({1000 + i * 300, (int16_t)(100 + i), Trend::Flat});
     CHECK(rb.size() == MAX_READINGS);
     CHECK(rb[0].epoch == 1000 + 10 * 300);
-    CHECK(rb.latest().mgdl == 149);
+    CHECK(rb.latest().mgdl == 100 + n - 1);
     // Out-of-order and duplicate readings.
     ReadingBuffer b2;
     CHECK(b2.add({600, 120, Trend::Flat}));
@@ -132,6 +137,160 @@ static void testNightWindow() {
     CHECK(parseClockMinutes("10:00x", -1) == -1);
 }
 
+static void testNightscout() {
+    CHECK(parseIsoTime("2026-11-30T05:12:00.000Z") == 1796015520);
+    CHECK(parseIsoTime("2026-11-30T05:12:00Z") == 1796015520);
+    CHECK(parseIsoTime("2026-11-29T23:12:00-06:00") == 1796015520);
+    CHECK(parseIsoTime("2026-11-30T05:12:00+0000") == 1796015520);
+    CHECK(parseIsoTime("garbage") == 0);
+    char tag[11];
+    shortTag("Pizza, 2 slices", tag, sizeof tag);
+    CHECK(strcmp(tag, "Pizza") == 0);
+    shortTag("  Very long food description", tag, sizeof tag);
+    CHECK(strcmp(tag, "Very long") == 0);
+
+    CHECK(insulinRemaining(0, 300) == 1.0f);
+    CHECK(insulinRemaining(300, 300) == 0.0f);
+    const float mid = insulinRemaining(120, 300);
+    CHECK(mid > 0.35f && mid < 0.50f);
+    CHECK(insulinRemaining(60, 300) > insulinRemaining(120, 300));
+
+    const char* entries = R"([{"_id":"a","sgv":128,"date":1796015520000,"dateString":"x","direction":"FortyFiveDown","type":"sgv"},
+        {"sgv":131,"date":1796015220000,"direction":"NOT COMPUTABLE"},{"sgv":0,"date":1796014920000}])";
+    JsonDocument f, doc;
+    nightscout::entriesFilter(f);
+    CHECK(!deserializeJson(doc, entries, DeserializationOption::Filter(f)));
+    ReadingBuffer rb;
+    CHECK(nightscout::readEntries(doc, rb) == 2);
+    CHECK(rb.size() == 2 && rb.latest().mgdl == 128 && rb.latest().trend == Trend::FortyFiveDown);
+    CHECK(rb[0].trend == Trend::NotComputable);
+
+    const char* treatments = R"([
+        {"eventType":"Meal Bolus","created_at":"2026-11-30T05:00:00.000Z","insulin":6.5,"carbs":45,"notes":"Pizza, 2 slices"},
+        {"eventType":"Correction Bolus","mills":1796011920000,"insulin":2.8},
+        {"eventType":"Carb Correction","created_at":"2026-11-30T04:30:00Z","carbs":15,"foodType":"Apple"},
+        {"eventType":"Automatic Bolus","created_at":"2026-11-30T04:40:00Z","insulin":0.4},
+        {"eventType":"Note","created_at":"2026-11-30T04:45:00Z","notes":"walk"}])";
+    JsonDocument tf, tdoc;
+    nightscout::treatmentsFilter(tf);
+    CHECK(!deserializeJson(tdoc, treatments, DeserializationOption::Filter(tf)));
+    TreatmentBuffer tb;
+    CHECK(nightscout::readTreatments(tdoc, tb) == 4);
+    CHECK(tb.size() == 4);
+    CHECK(tb[0].insulinCenti == 280);                       // oldest first
+    const Treatment& meal = tb[3];
+    CHECK(meal.insulinCenti == 650 && meal.carbs == 45 && strcmp(meal.tag, "Pizza") == 0);
+    bool sawAuto = false, sawApple = false;
+    for (size_t i = 0; i < tb.size(); i++) {
+        if (tb[i].automatic) sawAuto = tb[i].insulinCenti == 40;
+        if (strcmp(tb[i].tag, "Apple") == 0) sawApple = tb[i].carbs == 15;
+    }
+    CHECK(sawAuto && sawApple);
+    const int iob = iobCenti(tb, 1796015520, 300);
+    CHECK(iob > 650 && iob < 980);  // 6.5 u 12 min ago (~6.4), 0.4 u ~0.35, 2.8 u an hour ago (~2.3)
+}
+
+static void testGlurooEnhancements() {
+    // Re-posts: the same value after a gap of more than 7.5 minutes, and every repeat after it, go.
+    ReadingBuffer rb;
+    const int64_t t0 = 1796000000;
+    rb.add({t0, 120, Trend::Flat});
+    rb.add({t0 + 300, 122, Trend::Flat});
+    rb.add({t0 + 302, 122, Trend::Flat});        // a second uploader, seconds apart: real
+    rb.add({t0 + 600, 125, Trend::Flat});
+    rb.add({t0 + 600 + 780, 125, Trend::Flat});  // 13 min later, same value: re-post
+    rb.add({t0 + 600 + 1680, 125, Trend::Flat}); // and again
+    rb.add({t0 + 600 + 1700, 131, Trend::Flat}); // a real reading again
+    CHECK(rb.dropReposts() == 2);
+    CHECK(rb.size() == 5 && rb.latest().mgdl == 131 && rb[3].epoch == t0 + 600);
+    CHECK(rb.dropReposts() == 0);
+
+    // Basal schedule.
+    uint16_t slots[48] = {};
+    CHECK(parseBasalSchedule("0:00=2.2,6:30=1.8,12:00=2.2,17:00=2.25,22:00=2.1", slots));
+    CHECK(slots[0] == 220 && slots[12] == 220 && slots[13] == 180 && slots[23] == 180 && slots[24] == 220);
+    CHECK(slots[34] == 225 && slots[44] == 210 && slots[47] == 210);
+    CHECK(parseBasalSchedule("6:00=1.5", slots) && slots[0] == 150 && slots[47] == 150);  // wraps
+    CHECK(!parseBasalSchedule("junk", slots));
+    CHECK(parseBasalSchedule("x, 8:00=1.0", slots) && slots[20] == 100);
+
+    // Temp basals and Gluroo's IOB.
+    const char* treatments = R"([
+        {"eventType":"Temp Basal","created_at":"2026-11-30T05:00:00Z","absolute":2.65,"duration":30},
+        {"eventType":"Temp Basal","created_at":"2026-11-30T04:30:00Z","rate":1.8},
+        {"eventType":"Correction Bolus","created_at":"2026-11-30T04:40:00Z","insulin":3,"carbs":30}])";
+    JsonDocument tf, tdoc;
+    nightscout::treatmentsFilter(tf);
+    CHECK(!deserializeJson(tdoc, treatments, DeserializationOption::Filter(tf)));
+    BasalBuffer bb;
+    TreatmentBuffer tb;
+    CHECK(nightscout::readBasals(tdoc, bb) == 2);
+    CHECK(nightscout::readTreatments(tdoc, tb) == 1 && tb[0].insulinCenti == 300 && tb[0].carbs == 30);
+    CHECK(bb[0].centi == 180 && bb.latest().centi == 265);
+    CHECK(bb.centiAt(parseIsoTime("2026-11-30T04:29:00Z")) == -1);
+    CHECK(bb.centiAt(parseIsoTime("2026-11-30T04:45:00Z")) == 180);
+    CHECK(bb.centiAt(parseIsoTime("2026-11-30T06:00:00Z")) == 265);
+
+    JsonDocument df, ddoc;
+    nightscout::deviceStatusFilter(df);
+    CHECK(!deserializeJson(ddoc, R"([{"device":"x","glurooIob":-0.42,"glurooCob":0}])", DeserializationOption::Filter(df)));
+    int iob = 0;
+    CHECK(nightscout::readDeviceIob(ddoc, iob) && iob == -42);
+    CHECK(!deserializeJson(ddoc, R"([{"device":"x"}])", DeserializationOption::Filter(df)));
+    CHECK(!nightscout::readDeviceIob(ddoc, iob));
+
+    // Carbs on board: all of it at first, about half near the peak region, none after the absorption time.
+    TreatmentBuffer meal;
+    Treatment m;
+    m.epoch = t0;
+    m.carbs = 60;
+    meal.add(m);
+    CHECK(carbsOnBoard(meal, t0, 300, 60) == 60);
+    CHECK(carbsOnBoard(meal, t0 + 300 * 60, 300, 60) == 0);
+    const int mid = carbsOnBoard(meal, t0 + 90 * 60, 300, 60);
+    CHECK(mid > 15 && mid < 45);
+
+    // Forecast: 60 g at CR 5 needs 12 u. Uncovered carbs raise BG by 60 x CF/CR; covered ones end flat.
+    ForecastInputs in;
+    in.treatments = &meal;
+    in.isf = 35;
+    in.carbRatio = 5;
+    in.now = t0;
+    Forecast fc;
+    fc.prepare(in);
+    const Reading start{t0, 120, Trend::Flat};
+    const float uncovered = fc.at(start, t0 + 6 * 3600);
+    CHECK(fabsf(uncovered - (120 + 60 * 7)) < 401 - 120);  // clamped at 401
+    CHECK(uncovered == 401);
+    TreatmentBuffer small;
+    m.carbs = 10;  // +70 mg/dL
+    small.add(m);
+    in.treatments = &small;
+    fc.prepare(in);
+    CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - 190) < 3);
+    Treatment bolus;
+    bolus.epoch = t0;
+    bolus.insulinCenti = 200;  // covers 10 g exactly
+    small.add(bolus);
+    fc.prepare(in);
+    CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - 120) < 4);
+    CHECK(fc.activeUntil() == t0 + 300 * 60);
+
+    // Basal above the schedule counts as extra insulin: 1 u/hr extra for an hour lowers BG by ~CF.
+    TreatmentBuffer none;
+    BasalBuffer high;
+    high.add({(uint32_t)t0, 300});
+    high.add({(uint32_t)(t0 + 3600), 200});
+    uint16_t flat[48];
+    for (uint16_t& v : flat) v = 200;
+    in.treatments = &none;
+    in.basals = &high;
+    in.schedCenti = flat;
+    in.now = t0 + 3600;
+    fc.prepare(in);
+    CHECK(fabsf(fc.at(start, t0 + 7 * 3600) - (120 - 35)) < 4);
+}
+
 int main() {
     testNightWindow();
     testDates();
@@ -139,6 +298,8 @@ int main() {
     testLevelsAndFormat();
     testBuffer();
     testDexcomParsing();
+    testNightscout();
+    testGlurooEnhancements();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;
 }

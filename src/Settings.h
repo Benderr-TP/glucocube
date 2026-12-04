@@ -7,6 +7,9 @@
 
 enum class DexcomRegion : uint8_t { US, OutsideUS };
 
+// Where glucose comes from. Nightscout also covers Gluroo Global Connect and brings boluses and carbs.
+enum class DataSource : uint8_t { Dexcom, Nightscout };
+
 // How the panel is wired. Defaults come from Board.h; the display test API can change them at run
 // time (and save them) for clones that are wired differently. -1 = not connected.
 struct PanelConfig {
@@ -23,6 +26,22 @@ struct Settings {
     String dexcomUsername;
     String dexcomPassword;
     DexcomRegion region = DexcomRegion::US;
+    DataSource source = DataSource::Dexcom;
+    String nsUrl;            // for example https://abc123.ns.gluroo.com
+    String nsToken;          // access token / API secret (optional for open sites)
+    bool showTreatments = true;  // boluses, carbs and IOB from Nightscout
+    uint16_t iobMinutes = 300;   // insulin duration for IOB
+    // For the active carbs, the carb and insulin curves on the graph, and the BG forecast. The defaults are
+    // the pump profile GlucoCube was built with; change them to your own.
+    uint16_t isf = 35;           // correction factor, mg/dL per unit (0 = no estimate or forecast)
+    uint16_t carbRatio = 5;      // grams per unit
+    uint16_t carbMinutes = 300;  // carbs are absorbed over this
+    uint16_t carbPeakMin = 60;   // fastest absorption this long after eating
+    uint16_t insulinDiaMin = 240;  // insulin activity curve
+    uint16_t insulinPeakMin = 75;
+    String basalSchedule = "0:00=2.2,6:30=1.8,12:00=2.2,17:00=2.2,22:00=2.1";  // local time, u/hr
+    bool forecast = true;        // forecast BG line for the next hour, and the estimate
+    uint8_t staleMinutes = 15;   // BG older than this is shown as stale ("NO NEW BG")
     Units units = Units::MgDl;
     Limits limits;
     bool use24h = false;
@@ -41,6 +60,8 @@ struct Settings {
 
     bool hasWifi() const { return wifiSsid.length() > 0; }
     bool hasDexcom() const { return dexcomUsername.length() > 0 && dexcomPassword.length() > 0; }
+    bool hasNightscout() const { return nsUrl.length() > 0; }
+    bool hasSource() const { return source == DataSource::Nightscout ? hasNightscout() : hasDexcom(); }
 
     void load();
     void save() const;
