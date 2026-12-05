@@ -155,7 +155,7 @@ static void testNightscout() {
     CHECK(mid > 0.35f && mid < 0.50f);
     CHECK(insulinRemaining(60, 300) > insulinRemaining(120, 300));
 
-    const char* entries = R"([{"_id":"a","sgv":128,"date":1796015520000,"dateString":"x","direction":"FortyFiveDown","type":"sgv"},
+    const char* entries = R"([{"_id":"a","sgv":128,"date":1796015520000,"dateString":"x","direction":"FortyFiveDown","type":"sgv","device":"share2-uploader-with-a-very-long-name"},
         {"sgv":131,"date":1796015220000,"direction":"NOT COMPUTABLE"},{"sgv":0,"date":1796014920000}])";
     JsonDocument f, doc;
     nightscout::entriesFilter(f);
@@ -164,6 +164,19 @@ static void testNightscout() {
     CHECK(nightscout::readEntries(doc, rb) == 2);
     CHECK(rb.size() == 2 && rb.latest().mgdl == 128 && rb.latest().trend == Trend::FortyFiveDown);
     CHECK(rb[0].trend == Trend::NotComputable);
+    char dev[12] = "old";
+    nightscout::entryDevice(doc[0], dev, sizeof dev);
+    CHECK(strcmp(dev, "share2-uplo") == 0);
+    nightscout::entryDevice(doc[1], dev, sizeof dev);
+    CHECK(dev[0] == '\0');
+
+    const char* status = R"([{"created_at":"2026-11-30T05:00:00.000Z","glurooIob":1.33,"device":"gluroo"}])";
+    JsonDocument sf, sdoc;
+    nightscout::deviceStatusFilter(sf);
+    CHECK(!deserializeJson(sdoc, status, DeserializationOption::Filter(sf)));
+    int sIob = 0;
+    int64_t sAt = 0;
+    CHECK(nightscout::readDeviceIob(sdoc, sIob, sAt) && sIob == 133 && sAt == 1796014800);
 
     const char* treatments = R"([
         {"eventType":"Meal Bolus","created_at":"2026-11-30T05:00:00.000Z","insulin":6.5,"carbs":45,"notes":"Pizza, 2 slices"},
@@ -235,9 +248,10 @@ static void testGlurooEnhancements() {
     nightscout::deviceStatusFilter(df);
     CHECK(!deserializeJson(ddoc, R"([{"device":"x","glurooIob":-0.42,"glurooCob":0}])", DeserializationOption::Filter(df)));
     int iob = 0;
-    CHECK(nightscout::readDeviceIob(ddoc, iob) && iob == -42);
+    int64_t iobAt = -1;
+    CHECK(nightscout::readDeviceIob(ddoc, iob, iobAt) && iob == -42 && iobAt == 0);
     CHECK(!deserializeJson(ddoc, R"([{"device":"x"}])", DeserializationOption::Filter(df)));
-    CHECK(!nightscout::readDeviceIob(ddoc, iob));
+    CHECK(!nightscout::readDeviceIob(ddoc, iob, iobAt));
 
     // Carbs on board: all of it at first, about half near the peak region, none after the absorption time.
     TreatmentBuffer meal;
@@ -275,6 +289,29 @@ static void testGlurooEnhancements() {
     fc.prepare(in);
     CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - 120) < 4);
     CHECK(fc.activeUntil() == t0 + 300 * 60);
+    CHECK(!fc.canForecast());  // no IOB from Gluroo: no forecast
+
+    // Gluroo's IOB sets how much insulin is still to act: half the logged 2 u -> half the drop.
+    in.haveIob = true;
+    in.iobCenti = 200;
+    fc.prepare(in);
+    CHECK(fc.canForecast());
+    CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - 120) < 4);
+    in.iobCenti = 100;
+    fc.prepare(in);
+    CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - (120 + 35)) < 4);  // 1 u missing = +CF
+    // IOB with no logged bolus behind it acts as if given now.
+    TreatmentBuffer carbsOnly;
+    in.treatments = &carbsOnly;
+    in.iobCenti = 100;
+    fc.prepare(in);
+    CHECK(fabsf(fc.at(start, t0 + 6 * 3600) - (120 - 35)) < 4);
+    // Negative IOB (basal held back) is a real figure: BG drifts up by it.
+    in.iobCenti = -40;
+    fc.prepare(in);
+    CHECK(fc.canForecast() && fabsf(fc.at(start, t0 + 6 * 3600) - (120 + 14)) < 3);
+    in.haveIob = false;
+    in.iobCenti = 0;
 
     // Basal above the schedule counts as extra insulin: 1 u/hr extra for an hour lowers BG by ~CF.
     TreatmentBuffer none;

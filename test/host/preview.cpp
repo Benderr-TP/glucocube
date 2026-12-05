@@ -120,6 +120,11 @@ int main() {
         st.utcOffset = -6 * 3600;
         return st;
     };
+    // Gluroo sends its own IOB; here it is worked out from the scene's boluses (5 h insulin).
+    auto glurooIob = [](ScreenState& st) {
+        st.haveDeviceIob = true;
+        st.deviceIobCenti = iobCenti(*st.treatments, NOW, 300);
+    };
     auto treat = [](TreatmentBuffer& tb, int minAgo, double units, int carbs, const char* tag, bool automatic = false) {
         Treatment t;
         t.epoch = NOW - minAgo * 60;
@@ -139,6 +144,7 @@ int main() {
     treat(mealT, 30, 0, 15, "Apple");
     s = gluroo(base(&meal));
     s.treatments = &mealT;
+    glurooIob(s);
     render("17-ns-meal", s);
 
     ReadingBuffer corr = series([](double t) { return t > 0.7 ? 200 + (1 - t) * 50 : 215 - (0.7 - t) * 105; }, Trend::FortyFiveDown);
@@ -149,6 +155,7 @@ int main() {
     treat(corrT, 95, 0.3, 0, "", true);
     s = gluroo(base(&corr));
     s.treatments = &corrT;
+    glurooIob(s);
     render("18-ns-correction", s);
 
     TreatmentBuffer noneT;
@@ -173,6 +180,7 @@ int main() {
     treat(lunchT, 150, 0.5, 0, "", true);
     s = gluroo(base(&lunch));
     s.treatments = &lunchT;
+    glurooIob(s);
     s.basals = &mealB;
     render("20-gluroo-meal-rising", s);
 
@@ -184,6 +192,7 @@ int main() {
     treat(dropT, 50, 2.0, 0, "");
     s = gluroo(base(&drop));
     s.treatments = &dropT;
+    glurooIob(s);
     s.basals = &mealB;
     render("21-gluroo-forecast-low", s);
 
@@ -198,6 +207,7 @@ int main() {
     ReadingBuffer lost = series([](double t) { return 150 + (1 - t) * 30; }, Trend::FortyFiveUp, 23);
     s = gluroo(base(&lost));
     s.treatments = &lunchT;
+    glurooIob(s);
     s.basals = &mealB;
     render("23-gluroo-stale", s);
 
@@ -205,6 +215,7 @@ int main() {
     ReadingBuffer gone = series([](double t) { return 150 + (1 - t) * 30; }, Trend::Flat, 75);
     s = gluroo(base(&gone));
     s.treatments = &lunchT;
+    glurooIob(s);
     render("24-gluroo-no-data-75min", s);
     s.view = View::LargeValue;
     render("25-large-no-data-75min", s);
@@ -221,6 +232,7 @@ int main() {
     // Forecast off: the estimate uses BG - IOB x CF + AC x CF / CR.
     s = gluroo(base(&lunch));
     s.treatments = &lunchT;
+    glurooIob(s);
     s.basals = &mealB;
     s.forecast = false;
     render("27-gluroo-forecast-off", s);
@@ -229,6 +241,7 @@ int main() {
     ReadingBuffer late = series([](double t) { return 130 + 10 * sin(t * 4); }, Trend::Flat, 12);
     s = gluroo(base(&late));
     s.treatments = &lunchT;
+    glurooIob(s);
     s.basals = &mealB;
     render("28-gluroo-12min-warn", s);
 

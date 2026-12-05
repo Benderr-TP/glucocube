@@ -24,6 +24,7 @@ inline void entriesFilter(JsonDocument& f) {
     f[0]["date"] = true;
     f[0]["direction"] = true;
     f[0]["trend"] = true;
+    f[0]["device"] = true;
 }
 
 inline void treatmentsFilter(JsonDocument& f) {
@@ -51,6 +52,14 @@ inline bool readEntry(JsonObject e, ReadingBuffer& out) {
     r.trend = e["direction"].is<const char*>() ? trendFromDirection(e["direction"]) : trendFromNumber(e["trend"] | 0);
     out.add(r);
     return true;
+}
+
+// The uploader named in an entry's "device" field (empty when it has none), cut to fit `out`.
+inline void entryDevice(JsonObject e, char* out, size_t len) {
+    if (len == 0) return;
+    const char* d = e["device"] | "";
+    strncpy(out, d, len - 1);
+    out[len - 1] = '\0';
 }
 
 // /api/v1/entries/sgv.json -> readings. Returns how many were read, or -1 if it is not an array.
@@ -128,11 +137,16 @@ inline void deviceStatusFilter(JsonDocument& f) {
     f[0]["glurooIob"] = true;
     f[0]["glurooCob"] = true;
     f[0]["openaps"]["iob"]["iob"] = true;
+    f[0]["created_at"] = true;
+    f[0]["mills"] = true;
+    f[0]["date"] = true;
 }
 
-inline bool readDeviceIob(JsonDocument& doc, int& iobCenti) {
+// The newest device status -> IOB (u x 100) and when it was worked out (UTC seconds, 0 if not given).
+inline bool readDeviceIob(JsonDocument& doc, int& iobCenti, int64_t& epoch) {
     JsonObject d = doc[0];
     if (d.isNull()) return false;
+    epoch = treatmentTime(d);
     if (d["glurooIob"].is<float>()) {
         iobCenti = (int)lroundf(d["glurooIob"].as<float>() * 100);
         return true;

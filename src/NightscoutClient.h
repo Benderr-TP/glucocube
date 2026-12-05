@@ -18,12 +18,13 @@ enum class Result : uint8_t {
     ServerError,     // unexpected answer
 };
 
-Result fetchEntries(const Settings& s, int count, ReadingBuffer& out);
+// `device` receives the uploader named by the newest entry read (left as it was when none was read).
+Result fetchEntries(const Settings& s, int count, ReadingBuffer& out, char* device, size_t deviceLen);
 // Boluses and carbs into `out`, delivered basal rates into `basals` (one request), since `sinceEpoch`.
 Result fetchTreatments(const Settings& s, int64_t sinceEpoch, TreatmentBuffer& out, BasalBuffer& basals);
 // Gluroo's own insulin on board (devicestatus glurooIob): units x 100. `found` is false when the answer
 // has none (a Nightscout without a loop).
-Result fetchDeviceIob(const Settings& s, int& iobCenti, bool& found);
+Result fetchDeviceIob(const Settings& s, int& iobCenti, int64_t& epoch, bool& found);
 const char* describe(Result r);
 
 struct Diag {

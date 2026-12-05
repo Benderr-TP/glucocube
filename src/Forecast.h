@@ -1,6 +1,10 @@
-// Carbs and insulin acting over time, and the BG forecast built from them. The same model as Gluroo
-// Display: carbs absorb along a bell curve; insulin acts along the exponential curve, from boluses plus
-// basal delivered above or below the scheduled rate (a scheduled basal is taken to hold BG flat).
+// Carbs and insulin acting over time, and the BG forecast built from them. Carbs absorb along a bell
+// curve; insulin acts along a fixed rapid-acting curve (5 h, peak 75 min), from boluses plus basal
+// delivered above or below the scheduled rate (a scheduled basal is taken to hold BG flat).
+//
+// How much bolus insulin is still to act comes from Gluroo's IOB, so the insulin duration is set in one
+// place (Gluroo): the logged boluses only give the curve its shape, and from now on their activity is
+// scaled so what is left equals Gluroo's IOB.
 //
 // Forecast = latest BG + sum over 5-minute steps of (carb g/h - insulin u/h x CR) x 5/60 x CF/CR.
 // No trend momentum. It is only as good as the logged carbs.
@@ -23,9 +27,8 @@ struct ForecastInputs {
     int32_t utcOffset = 0;                   // local = UTC + this (seconds)
     int carbMinutes = 300;                   // carbs are absorbed over this
     int carbPeakMin = 60;                    // fastest this long after eating
-    int insulinDiaMin = 240;                 // insulin action time for the activity curve
-    int insulinPeakMin = 75;
-    int iobMinutes = 300;                    // insulin duration used for IOB (for activeUntil)
+    bool haveIob = false;                    // Gluroo's IOB is known and current (else: the boluses as logged)
+    int iobCenti = 0;                        // Gluroo's IOB, u x 100 (below zero when basal was held back)
     int isf = 0;                             // mg/dL per unit; 0 = no forecast
     int carbRatio = 0;                       // grams per unit; 0 = no forecast
     int64_t now = 0;                         // UTC seconds
@@ -33,19 +36,40 @@ struct ForecastInputs {
 
 class Forecast {
 public:
-    static constexpr int MAX_DIA = 360;
+    // The insulin curve's shape: a standard rapid-acting curve. Not a setting: the amount comes from Gluroo.
+    static constexpr int DIA_MIN = 300;
+    static constexpr int PEAK_MIN = 75;
 
     void prepare(const ForecastInputs& in) {
         in_ = in;
-        if (in_.insulinDiaMin > MAX_DIA) in_.insulinDiaMin = MAX_DIA;
-        if (in_.insulinDiaMin < 60) in_.insulinDiaMin = 60;
         // Basal steps are 5 minutes apart, so their weights are the same every time: work them out once.
-        kernelN_ = in_.insulinDiaMin / 5;
-        for (int k = 0; k < kernelN_; k++) kernel_[k] = rate(k * 5 + 2.5f);
+        for (int k = 0; k < KERNEL_N; k++) kernel_[k] = rate(k * 5 + 2.5f);
+        // Bolus insulin still to act by the logged doses, against Gluroo's figure.
+        scale_ = 1.0f;
+        extraUnits_ = 0;
+        if (in_.haveIob && in_.treatments != nullptr) {
+            float left = 0;
+            const TreatmentBuffer& tb = *in_.treatments;
+            for (size_t i = 0; i < tb.size(); i++) {
+                const Treatment& tr = tb[i];
+                if (tr.insulinCenti && tr.epoch <= in_.now)
+                    left += tr.insulinCenti / 100.0f * insulinRemaining((in_.now - tr.epoch) / 60.0f, DIA_MIN, PEAK_MIN);
+            }
+            const float gluroo = in_.iobCenti / 100.0f;
+            if (left >= 0.05f) {
+                scale_ = gluroo / left;
+            } else {
+                scale_ = 0;              // nothing logged is still acting...
+                extraUnits_ = gluroo;    // ...so Gluroo's IOB acts as if given now
+            }
+        }
     }
 
     const ForecastInputs& inputs() const { return in_; }
-    bool canForecast() const { return in_.isf > 0 && in_.carbRatio > 0 && in_.treatments != nullptr; }
+    // A forecast needs the profile and Gluroo's IOB: without it the insulin still to act is unknown.
+    bool canForecast() const {
+        return in_.isf > 0 && in_.carbRatio > 0 && in_.treatments != nullptr && in_.haveIob;
+    }
 
     // Carbs absorbed per hour around `t` (g/h).
     float carbRate(int64_t t) const {
@@ -62,18 +86,23 @@ public:
         return (left0 - left1) * 6.0f;
     }
 
-    // Insulin acting at `t` (u/h): boluses plus basal delivered above or below the schedule.
+    // Insulin acting at `t` (u/h): boluses plus basal delivered above or below the schedule. Up to now the
+    // boluses as logged; after now scaled to Gluroo's IOB.
     float insulinActivity(int64_t t) const {
         float total = 0;
+        const bool future = t > in_.now;
         if (in_.treatments != nullptr) {
             const TreatmentBuffer& tb = *in_.treatments;
+            float bolus = 0;
             for (size_t i = 0; i < tb.size(); i++) {
                 const Treatment& tr = tb[i];
-                if (tr.insulinCenti) total += tr.insulinCenti / 100.0f * rate((t - tr.epoch) / 60.0f);
+                if (tr.insulinCenti) bolus += tr.insulinCenti / 100.0f * rate((t - tr.epoch) / 60.0f);
             }
+            total += future ? bolus * scale_ : bolus;
         }
+        if (future && extraUnits_ != 0) total += extraUnits_ * rate((t - in_.now) / 60.0f);
         if (in_.schedCenti != nullptr && in_.basals != nullptr && !in_.basals->empty()) {
-            for (int k = 0; k < kernelN_; k++) {  // 5-minute basal steps over the action time
+            for (int k = 0; k < KERNEL_N; k++) {  // 5-minute basal steps over the action time
                 const int64_t tau = t - (int64_t)(k * 5 * 60 + 150);
                 if (tau > in_.now) continue;  // the future: the schedule is assumed
                 const int d = in_.basals->centiAt(tau);
@@ -101,14 +130,14 @@ public:
         return bg;
     }
 
-    // When the active boluses and carbs will have finished: the latest bolus + IOB duration or carb entry +
-    // absorption time still in the future. 0 when nothing is active.
+    // When the active boluses and carbs will have finished: the latest bolus + the curve's length or carb
+    // entry + absorption time still in the future. 0 when nothing is active.
     int64_t activeUntil() const {
         if (in_.treatments == nullptr) return 0;
         int64_t until = 0;
         for (size_t i = 0; i < in_.treatments->size(); i++) {
             const Treatment& t = (*in_.treatments)[i];
-            if (t.insulinCenti && t.epoch + (int64_t)in_.iobMinutes * 60 > until) until = t.epoch + (int64_t)in_.iobMinutes * 60;
+            if (t.insulinCenti && t.epoch + (int64_t)DIA_MIN * 60 > until) until = t.epoch + (int64_t)DIA_MIN * 60;
             if (t.carbs && t.epoch + (int64_t)in_.carbMinutes * 60 > until) until = t.epoch + (int64_t)in_.carbMinutes * 60;
         }
         return until > in_.now ? until : 0;
@@ -123,12 +152,13 @@ public:
 private:
     // Fraction of a dose acting per hour, m minutes after it was given.
     float rate(float m) const {
-        const float dia = (float)in_.insulinDiaMin, peak = (float)in_.insulinPeakMin;
-        if (m < 0 || m > dia) return 0.0f;
-        return (insulinRemaining(m - 5, dia, peak) - insulinRemaining(m + 5, dia, peak)) * 6.0f;
+        if (m < 0 || m > DIA_MIN) return 0.0f;
+        return (insulinRemaining(m - 5, DIA_MIN, PEAK_MIN) - insulinRemaining(m + 5, DIA_MIN, PEAK_MIN)) * 6.0f;
     }
 
+    static constexpr int KERNEL_N = DIA_MIN / 5;
     ForecastInputs in_;
-    float kernel_[MAX_DIA / 5];
-    int kernelN_ = 0;
+    float kernel_[KERNEL_N];
+    float scale_ = 1.0f;      // future bolus activity x this = Gluroo's IOB
+    float extraUnits_ = 0;    // Gluroo's IOB with no logged bolus behind it
 };

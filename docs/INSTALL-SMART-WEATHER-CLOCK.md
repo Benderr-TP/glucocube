@@ -50,7 +50,7 @@ The screen shows **Welcome to GlucoCube**:
 2. Choose your WiFi network and enter its password.
 3. Choose the glucose source:
    - **Dexcom Share:** enter the sensor wearer's Dexcom login and choose the account region.
-   - **Nightscout or Gluroo:** enter the URL and the access token. In Gluroo they are under Menu > Settings > Global Connect (Nightscout). Then enter the correction factor, carb ratio, carb absorption time and scheduled basal from your pump profile. They drive the active carbs, the estimate and the forecast, so **replace the defaults with your own**.
+   - **Nightscout or Gluroo:** enter the URL and the access token. In Gluroo they are under Menu > Settings > Global Connect (Nightscout). Then enter the correction factor, carb ratio, carb absorption time and scheduled basal from your pump profile. They drive the active carbs, the estimate and the forecast, so **replace the defaults with your own**. There is no insulin duration to enter: insulin on board comes from Gluroo, so the duration is set there.
 4. Check the display settings, the glucose limits and when a reading counts as stale, then tap **Save and restart**.
 
 ![GlucoCube settings: WiFi and glucose source](img/install/05-settings-top.jpg)
@@ -106,7 +106,9 @@ Open **Update firmware** at the bottom of the settings page, or `http://<clock's
 | `resetReason` | Why the clock last restarted. Anything other than a power-on or software restart means a crash |
 | `dexcomLast` | Details of the last Dexcom request, useful when reporting a problem |
 | `nsLast` | Details of the last Nightscout/Gluroo request: `http` status, `sslError`, and memory before and during it |
-| `treatments`, `basals`, `iob`, `activeCarbs` | What came from Nightscout/Gluroo: boluses and carbs, basal rates, insulin and carbs on board |
+| `treatments`, `basals`, `activeCarbs` | What came from Nightscout/Gluroo: boluses and carbs, basal rates, and the carbs still being absorbed |
+| `bgDevice` | The uploader Nightscout names for the newest reading (Gluroo always says `gluroo`) |
+| `iob`, `iobAgeSeconds`, `iobFetchedSeconds` | Gluroo's insulin on board, how old it is by Gluroo's own time, and when the clock last fetched it |
 
 The clock's web pages pause for up to 20 seconds while it fetches, every 5 minutes. If a page doesn't load, try again a moment later.
 
@@ -117,7 +119,8 @@ The clock's web pages pause for up to 20 seconds while it fetches, every 5 minut
 | The number is gray and crossed out, **NO NEW BG** | No new reading for 15 minutes (the stale setting). Check the sensor and the phone running the Dexcom or Gluroo app. The clock catches up by itself. After an hour the value shows as `---`. |
 | **Cannot reach Nightscout** | Check the URL. `/api/status` → `nsLast` shows the details: `http` 401 means the token is wrong; -1 with an `sslError` means the secure connection failed. |
 | Pill shows **0g \| 0u**, no boluses or basal | Nightscout/Gluroo has no pump or meal data for the last 8 hours. Check that the pump is syncing in the Gluroo app. |
-| **IOB old** next to the pill | Gluroo's insulin on board could not be refreshed for 10 minutes; the pill is gray until it is. |
+| **IOB old** next to the pill | Gluroo's insulin on board is more than 10 minutes old by Gluroo's own time, or the clock could not fetch it. The pill is gray and the forecast is hidden until a fresh figure arrives. Check that Gluroo is getting pump data. |
+| Pill shows **carbs only**, no estimate or forecast | The Nightscout site sends no insulin on board. The clock does not count IOB itself. |
 | **Dexcom login failed** | The username or password is wrong, or it's a Follow account. Fix it in the settings. The clock stops trying until the settings change, so it can't lock the account. |
 | **Can't join WiFi** or **WiFi lost** | After 3 minutes without WiFi, the clock opens the **GlucoCube-Setup** hotspot again while it keeps retrying. Join it to fix the WiFi settings. It closes by itself when WiFi comes back. |
 | Backlight on, screen blank | The panel needs different SPI settings. Try `http://<clock's IP>/api/panel?mode=3&label=1`, or `mode=0`, and watch for a numbered test pattern. Add `&save=1` to the one that works. |

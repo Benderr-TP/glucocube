@@ -38,9 +38,9 @@ GlucoCube was tested on two TAPDRA "Mini Clock" units from [Walmart](https://www
 ### With Nightscout or Gluroo
 
 - **Boluses** hang from the top of the graph with their size; automatic ones are drawn smaller. **Carbs** sit at the bottom with their grams and food note.
-- Under the value, a pill shows **active carbs | insulin on board**. IOB is Gluroo's own figure when it sends one, otherwise it is counted on the clock from the boluses. The pill turns gray when the data behind it is old.
-- **est** is where BG is heading once the active carbs and insulin have acted.
-- The graph runs an hour past now with a dotted **forecast** line. Along the bottom, a pink area shows carbs being absorbed and a blue line shows insulin acting, including basal above or below your scheduled rate. Where carbs outpace insulin the gap is bright pink.
+- Under the value, a pill shows **active carbs | insulin on board**. IOB is always Gluroo's own figure: the clock never counts it, so the insulin duration is set in one place, Gluroo. The pill turns gray, with **IOB old**, when Gluroo's figure is more than 10 minutes old by Gluroo's own time. A Nightscout site that sends no IOB gets active carbs only, and no estimate or forecast.
+- **est** is where BG ends up once the active carbs and insulin have acted: BG + active carbs × correction factor ÷ carb ratio − IOB × correction factor. You can check it by hand.
+- The graph runs an hour past now with a dotted **forecast** line. Along the bottom, a pink area shows carbs being absorbed and a blue line shows insulin acting, including basal above or below your scheduled rate. The insulin follows a standard rapid-acting curve, scaled from now on so the insulin still to act equals Gluroo's IOB. Where carbs outpace insulin the gap is bright pink.
 - Gluroo re-sends the last value with fresh timestamps while the phone is away from the sensor. GlucoCube spots these re-posts and ignores them, so a frozen value still counts as old.
 
 > **The forecast and estimate depend on every carb being logged.** Unlogged snacks or drinks make them read low; exercise, illness and stress are not in them. They use the correction factor, carb ratio and basal schedule from the settings page: **enter your own** (the defaults are one person's pump profile). They are a picture, not a dosing tool.

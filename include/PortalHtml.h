@@ -35,9 +35,8 @@ a{color:var(--accent)}
 <p>For Gluroo, open Gluroo &gt; Menu &gt; Settings &gt; Global Connect (Nightscout) and copy the URL and the API secret token.</p>
 <label>URL<input id="nsurl" name="nsurl" placeholder="https://abc123.ns.gluroo.com" autocomplete="off"></label>
 <label>Token or API secret<input id="nstoken" name="nstoken" type="password" autocomplete="new-password"><small id="nstokenHint"></small></label>
-<div class="row"><label>Boluses, carbs and IOB<select id="treat" name="treat"><option value="1">Show</option><option value="0">Hide</option></select></label>
-<label>Insulin duration (hours)<input id="iobmin" name="iobmin" type="number" min="2" max="8" step="0.5"></label></div>
-<small>IOB comes from Gluroo when it sends one; otherwise it is counted on the cube from boluses only. Dose from your pump's own IOB.</small>
+<label>Boluses, carbs and IOB<select id="treat" name="treat"><option value="1">Show</option><option value="0">Hide</option></select></label>
+<small>IOB is Gluroo's own figure, so the insulin duration is set in Gluroo, not here. A Nightscout site without IOB shows active carbs only. Dose from your pump's own IOB.</small>
 <h2>Carbs, insulin and forecast</h2>
 <p>Used for active carbs (AC), the carb and insulin curves on the graph, and the estimate. Enter the values from your pump profile.</p>
 <div class="row"><label>Correction factor (mg/dL per unit)<input id="isf" name="isf" type="number" min="0" max="400"><small>0 hides the estimate and forecast.</small></label>
@@ -95,7 +94,7 @@ const keepHint="Saved. Leave empty to keep it."
 async function load(){
   try{
     const s=await (await fetch("/api/settings")).json()
-    for(const k of ["ssid","dexuser","region","src","nsurl","treat","iobmin","isf","cr","carbmin","cpeak","sched","forecast","stale","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
+    for(const k of ["ssid","dexuser","region","src","nsurl","treat","isf","cr","carbmin","cpeak","sched","forecast","stale","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
     $("ndim").checked=!!s.ndim
     $("nbrightOut").textContent=$("nbright").value+"%"
     $("wifipwHint").textContent=s.hasWifiPassword?keepHint:""

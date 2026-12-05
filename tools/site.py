@@ -190,7 +190,7 @@ footer { display: grid; gap: 12px; border-top: 1px solid var(--line); padding-to
 
   <section class="features" aria-label="Features">
     <div class="card"><h3>Reads Dexcom Share directly</h3><p>Logs in with the sensor wearer's Dexcom account over an encrypted, certificate-checked connection, and picks up each new reading within about a minute. No server needed.</p></div>
-    <div class="card"><h3>Nightscout and Gluroo</h3><p>Boluses and carbs on the graph, an active carbs | insulin on board pill, and where BG is heading: a dotted one-hour forecast and an estimate, from carbs being absorbed minus insulin acting. It is only as good as the logged carbs.</p></div>
+    <div class="card"><h3>Nightscout and Gluroo</h3><p>Boluses and carbs on the graph, an active carbs | insulin on board pill with Gluroo's own IOB (the insulin duration is set in Gluroo, not on the clock), and where BG is heading: a dotted one-hour forecast and an estimate, from carbs being absorbed minus insulin acting. It is only as good as the logged carbs.</p></div>
     <div class="card"><h3>Never shows an old number as current</h3><p>After 15 minutes without a new reading the value is crossed out, the arrow hidden and NO NEW BG shown; after an hour it is not shown at all. Gluroo's re-posted old values are recognised and ignored.</p></div>
     <div class="card"><h3>Night dimming</h3><p>Set a daytime brightness and a dimmer night level with start and end times. Sliders change the screen as you drag them; no restart needed.</p></div>
     <div class="card"><h3>Set up from a phone</h3><p>The clock opens a setup hotspot with a settings page on first start, and again after 3 minutes without WiFi, so a new router is easy to fix.</p></div>

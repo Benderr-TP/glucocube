@@ -48,7 +48,6 @@ void sendSettings() {
     doc["src"] = static_cast<int>(settings.source);
     doc["nsurl"] = settings.nsUrl;
     doc["treat"] = settings.showTreatments ? 1 : 0;
-    doc["iobmin"] = settings.iobMinutes / 60.0;
     doc["isf"] = settings.isf;
     doc["cr"] = settings.carbRatio;
     doc["carbmin"] = settings.carbMinutes / 60.0;
@@ -105,8 +104,6 @@ void save() {
     if (server.arg("nstoken").length()) s.nsToken = server.arg("nstoken");
     if (server.arg("nstokenclear") == "1") s.nsToken = "";
     s.showTreatments = intArg("treat", 1) == 1;
-    if (server.hasArg("iobmin") && server.arg("iobmin").length())
-        s.iobMinutes = (uint16_t)constrain((int)lroundf(server.arg("iobmin").toFloat() * 60), 120, 480);
     if (server.hasArg("isf") && server.arg("isf").length()) s.isf = constrain(intArg("isf", s.isf), 0, 400);
     if (server.hasArg("cr") && server.arg("cr").length()) s.carbRatio = constrain(intArg("cr", s.carbRatio), 1, 100);
     if (server.hasArg("carbmin") && server.arg("carbmin").length())

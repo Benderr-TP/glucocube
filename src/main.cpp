@@ -33,10 +33,12 @@ bool haveTreatments = false;
 uint16_t schedSlots[48];         // scheduled basal per local half hour, u/hr x 100
 int deviceIob = 0;               // Gluroo's own IOB (devicestatus), units x 100
 bool haveDeviceIob = false;
-uint32_t deviceIobMs = 0;        // when it was fetched (it carries no time of its own)
+uint32_t deviceIobMs = 0;        // when it was fetched
+int64_t deviceIobEpoch = 0;      // when Gluroo worked it out (UTC seconds; 0 = not given)
 bool deviceIobPending = false;   // the last IOB request failed: try it first next time
 bool reloadAfterGap = false;     // data is flowing again after a gap: refetch the whole history
 size_t repostsDropped = 0;
+char bgDevice[33] = "";  // the uploader Nightscout/Gluroo names for the newest reading
 constexpr uint32_t DEVICE_IOB_STALE_MS = 10 * 60 * 1000UL;
 ScreenState screen;
 String ipText;
@@ -84,12 +86,23 @@ const char* describeResult(dexcom::Result r) {
 // Nightscout results map one to one onto Dexcom's, so the rest of the loop handles both alike.
 bool fetchDeviceIob() {
     int iob = 0;
+    int64_t epoch = 0;
     bool found = false;
-    if (nightscout::fetchDeviceIob(settings, iob, found) != nightscout::Result::Ok) return false;
+    if (nightscout::fetchDeviceIob(settings, iob, epoch, found) != nightscout::Result::Ok) return false;
     haveDeviceIob = found;
     deviceIob = iob;
+    deviceIobEpoch = epoch;
     deviceIobMs = millis();
     return true;
+}
+
+// How old Gluroo's IOB is: from Gluroo's own time on it, so a figure it worked out long ago is not
+// taken as current just because it was fetched again. Falls back to the fetch time if it has none.
+int64_t deviceIobAgeSeconds() {
+    const int64_t sinceFetch = (millis() - deviceIobMs) / 1000;
+    if (deviceIobEpoch == 0 || utcNow() < 1000000000) return sinceFetch;
+    const int64_t age = utcNow() - deviceIobEpoch;
+    return age > sinceFetch ? age : sinceFetch;
 }
 
 dexcom::Result fetchNightscout(bool full) {
@@ -102,7 +115,7 @@ dexcom::Result fetchNightscout(bool full) {
     }
     const int64_t latestBefore = readings.empty() ? 0 : readings.latest().epoch;
     const bool inGap = latestBefore != 0 && utcNow() - latestBefore > 10 * 60;
-    nightscout::Result r = nightscout::fetchEntries(settings, full ? (int)MAX_READINGS : 6, readings);
+    nightscout::Result r = nightscout::fetchEntries(settings, full ? (int)MAX_READINGS : 6, readings, bgDevice, sizeof bgDevice);
     if (r != nightscout::Result::Ok) return static_cast<dexcom::Result>(r);
     repostsDropped += readings.dropReposts();  // never let a re-posted old value pass as new
     const bool newReading = !readings.empty() && readings.latest().epoch != latestBefore;
@@ -145,13 +158,14 @@ String statusJson() {
         doc["treatments"] = treatments.size();
         doc["basals"] = basals.size();
         doc["repostsDropped"] = repostsDropped;
+        doc["bgDevice"] = bgDevice;
         if (haveTreatments) {
-            doc["iobCounted"] = iobCenti(treatments, utcNow(), settings.iobMinutes) / 100.0;
             doc["activeCarbs"] = carbsOnBoard(treatments, utcNow(), settings.carbMinutes, settings.carbPeakMin);
         }
         if (haveDeviceIob) {
             doc["iob"] = deviceIob / 100.0;
-            doc["iobAgeSeconds"] = (millis() - deviceIobMs) / 1000;
+            doc["iobAgeSeconds"] = deviceIobAgeSeconds();
+            doc["iobFetchedSeconds"] = (millis() - deviceIobMs) / 1000;
         }
     }
     if (!readings.empty()) {
@@ -325,7 +339,7 @@ void updateClockFields() {
     }
     screen.haveDeviceIob = haveDeviceIob;
     screen.deviceIobCenti = deviceIob;
-    screen.iobStale = haveDeviceIob && millis() - deviceIobMs > DEVICE_IOB_STALE_MS;
+    screen.iobStale = haveDeviceIob && deviceIobAgeSeconds() > DEVICE_IOB_STALE_MS / 1000;
 }
 
 uint8_t scheduledBrightness() {
@@ -369,12 +383,9 @@ void setup() {
 
     screen.readings = &readings;
     screen.treatments = settings.source == DataSource::Nightscout && settings.showTreatments ? &treatments : nullptr;
-    screen.iobMinutes = settings.iobMinutes;
     screen.basals = &basals;
     screen.carbMinutes = settings.carbMinutes;
     screen.carbPeakMin = settings.carbPeakMin;
-    screen.insulinDiaMin = settings.insulinDiaMin;
-    screen.insulinPeakMin = settings.insulinPeakMin;
     screen.isf = settings.isf;
     screen.carbRatio = settings.carbRatio;
     screen.schedCenti = parseBasalSchedule(settings.basalSchedule.c_str(), schedSlots) ? schedSlots : nullptr;

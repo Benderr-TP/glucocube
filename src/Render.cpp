@@ -210,11 +210,9 @@ void formatUnits(int centi, char* out, size_t len) {
 
 bool showsTreatments(const ScreenState& s) { return s.treatments != nullptr && s.clockValid; }
 
-// Insulin on board as shown: Gluroo's own figure when it sends one, else counted from the boluses.
-int iobNow(const ScreenState& s) {
-    if (s.haveDeviceIob) return s.deviceIobCenti;
-    return iobCenti(*s.treatments, s.now, s.iobMinutes);
-}
+// Gluroo's IOB is the only one used, and only while current: the insulin duration lives in Gluroo, so IOB
+// is never counted here.
+bool iobCurrent(const ScreenState& s) { return s.haveDeviceIob && !s.iobStale; }
 
 // --- Graph geometry: history up to now, then (with treatments) a strip of the future for the forecast.
 
@@ -270,9 +268,8 @@ void prepareFrame(const ScreenState& s) {
     in.utcOffset = s.utcOffset;
     in.carbMinutes = s.carbMinutes;
     in.carbPeakMin = s.carbPeakMin;
-    in.insulinDiaMin = s.insulinDiaMin;
-    in.insulinPeakMin = s.insulinPeakMin;
-    in.iobMinutes = s.iobMinutes;
+    in.haveIob = iobCurrent(s);
+    in.iobCenti = s.deviceIobCenti;
     in.isf = s.isf;
     in.carbRatio = s.carbRatio;
     in.now = s.now;
@@ -299,6 +296,9 @@ void prepareFrame(const ScreenState& s) {
 
     if (!model.canForecast() || ageMinutes(s) >= s.staleMinutes) return;  // never project from an old value
     const Reading& r = s.readings->latest();
+    // "est": BG + AC x CF / CR - IOB x CF, with Gluroo's IOB, so it can be checked by hand.
+    const int ac = carbsOnBoard(*s.treatments, s.now, s.carbMinutes, s.carbPeakMin);
+    frame.est = (int)lroundf(r.mgdl + ac * (float)s.isf / s.carbRatio - s.deviceIobCenti / 100.0f * s.isf);
     if (s.forecast) {
         const float perGram = (float)s.isf / s.carbRatio;
         const int64_t end = s.now + (int64_t)futureMin(s) * 60;
@@ -309,13 +309,6 @@ void prepareFrame(const ScreenState& s) {
             if (bg > 401) bg = 401;
             frame.forecastBg[frame.forecastN++] = (int16_t)lroundf(bg);
         }
-        // "est." is where the forecast ends up once everything active has acted, so the two always agree.
-        const int64_t until = model.activeUntil();
-        frame.est = (int)lroundf(model.at(r, until > s.now ? until : s.now));
-    } else {
-        // Without the forecast: BG - IOB x CF + AC x CF / CR.
-        const int ac = carbsOnBoard(*s.treatments, s.now, s.carbMinutes, s.carbPeakMin);
-        frame.est = (int)lroundf(r.mgdl - iobNow(s) / 100.0f * s.isf + ac * (float)s.isf / s.carbRatio);
     }
     if (frame.est < 39) frame.est = 39;
     if (frame.est > 401) frame.est = 401;
@@ -567,25 +560,32 @@ void drawGraph(Band& b, const ScreenState& s, int16_t top, int16_t bottom, bool 
     }
 }
 
-// Under the value: active carbs | insulin on board in a pill, then the estimated BG. Gray when the data
-// behind them is old: insulin and carbs are never shown as if they were current.
+// Under the value: active carbs | Gluroo's insulin on board in a pill, then the estimated BG. Gray when
+// the data behind them is old: insulin and carbs are never shown as if they were current. With no IOB
+// from Gluroo (a plain Nightscout site) the pill holds the carbs only.
 void drawOnBoard(Band& b, const ScreenState& s, bool stale) {
     constexpr int16_t top = 110, h = 20, left = 8;
     if (!b.touches(top, top + h)) return;
     char carbs[8], ins[10];
     snprintf(carbs, sizeof carbs, "%dg", carbsOnBoard(*s.treatments, s.now, s.carbMinutes, s.carbPeakMin));
-    formatUnits(iobNow(s), ins, sizeof ins);
     const uint8_t* font = u8g2_font_helvB12_tf;
-    const int16_t cw = b.textWidth(font, carbs) + 12, iw = b.textWidth(font, ins) + 12;
+    const int16_t cw = b.textWidth(font, carbs) + 12;
+    int16_t iw = 0;
     const bool grayed = stale || s.iobStale;
     const uint16_t carbFill = grayed ? DIM : CARBS, insFill = grayed ? DIM : PILL_INSULIN;
     const uint16_t textColor = grayed ? GRAY : PILL_TEXT;
-    b.roundRect(left, top, cw + iw, h, 6, insFill);
-    b.roundRect(left, top, cw + 6, h, 6, carbFill);
-    b.fillRect(left + cw, top, 6, h, insFill);
-    if (grayed) b.vline(left + cw, top + 3, h - 6, BLACK);
+    if (s.haveDeviceIob) {
+        formatUnits(s.deviceIobCenti, ins, sizeof ins);
+        iw = b.textWidth(font, ins) + 12;
+        b.roundRect(left, top, cw + iw, h, 6, insFill);
+        b.roundRect(left, top, cw + 6, h, 6, carbFill);
+        b.fillRect(left + cw, top, 6, h, insFill);
+        if (grayed) b.vline(left + cw, top + 3, h - 6, BLACK);
+        b.textCentered(font, left + cw + iw / 2, top + 15, ins, textColor);
+    } else {
+        b.roundRect(left, top, cw, h, 6, carbFill);
+    }
     b.textCentered(font, left + cw / 2, top + 15, carbs, textColor);
-    b.textCentered(font, left + cw + iw / 2, top + 15, ins, textColor);
 
     const int16_t x = left + cw + iw + 6;
     if (!stale && s.iobStale) {

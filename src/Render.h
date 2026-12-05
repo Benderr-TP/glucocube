@@ -25,16 +25,13 @@ struct ScreenState {
     View view = View::ValueAndGraph;
     const ReadingBuffer* readings = nullptr;
     const TreatmentBuffer* treatments = nullptr;  // set when boluses, carbs and IOB are shown
-    int iobMinutes = 300;
     const BasalBuffer* basals = nullptr;          // delivered basal rates (for the insulin curve)
-    bool haveDeviceIob = false;                   // deviceIobCenti came from Gluroo
+    bool haveDeviceIob = false;                   // Gluroo sent an IOB: the only IOB shown (none is counted here)
     int deviceIobCenti = 0;
-    bool iobStale = false;                        // Gluroo's IOB could not be refreshed for a while
+    bool iobStale = false;                        // Gluroo's IOB is more than 10 minutes old
     // Carbs, insulin and the forecast (see Forecast.h).
     int carbMinutes = 300;
     int carbPeakMin = 60;
-    int insulinDiaMin = 240;
-    int insulinPeakMin = 75;
     int isf = 0;                                  // mg/dL per unit; 0 = no estimate or forecast
     int carbRatio = 0;                            // grams per unit
     const uint16_t* schedCenti = nullptr;         // scheduled basal, 48 half-hour slots (local), u/hr x 100

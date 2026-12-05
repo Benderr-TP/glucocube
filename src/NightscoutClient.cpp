@@ -144,13 +144,21 @@ String isoTime(int64_t epoch) {
 
 }  // namespace
 
-Result fetchEntries(const Settings& s, int count, ReadingBuffer& out) {
+Result fetchEntries(const Settings& s, int count, ReadingBuffer& out, char* device, size_t deviceLen) {
     Request req;
     const Result r = open(s, "entries", String("/api/v1/entries/sgv.json?count=") + count, req);
     if (r != Result::Ok) return r;
     JsonDocument filter;
     entriesFilter(filter);
-    diag.items = forEachElement(req.http.getStream(), filter[0], [&](JsonObject e) { readEntry(e, out); });
+    int64_t newestMs = 0;
+    diag.items = forEachElement(req.http.getStream(), filter[0], [&](JsonObject e) {
+        if (!readEntry(e, out)) return;
+        const int64_t ms = e["date"] | (int64_t)0;
+        if (ms > newestMs) {
+            newestMs = ms;
+            entryDevice(e, device, deviceLen);
+        }
+    });
     return diag.items < 0 ? Result::ServerError : Result::Ok;
 }
 
@@ -174,13 +182,13 @@ Result fetchTreatments(const Settings& s, int64_t sinceEpoch, TreatmentBuffer& o
     return diag.items < 0 ? Result::ServerError : Result::Ok;
 }
 
-Result fetchDeviceIob(const Settings& s, int& iobCenti, bool& found) {
+Result fetchDeviceIob(const Settings& s, int& iobCenti, int64_t& epoch, bool& found) {
     JsonDocument filter;
     deviceStatusFilter(filter);
     JsonDocument doc;
     const Result r = getJson(s, "devicestatus", "/api/v1/devicestatus.json?count=1", filter, doc);
     if (r != Result::Ok) return r;
-    found = readDeviceIob(doc, iobCenti);
+    found = readDeviceIob(doc, iobCenti, epoch);
     return Result::Ok;
 }
 

@@ -21,13 +21,10 @@ void sanitize(Settings& s) {
     if (s.nightEnd >= 24 * 60) s.nightEnd = 6 * 60;
     if (s.nightBrightness > 100) s.nightBrightness = 100;
     if (!panelConfigValid(s.panel)) s.panel = boardPanel();
-    if (s.iobMinutes < 120 || s.iobMinutes > 480) s.iobMinutes = 300;
     if (s.isf > 400) s.isf = 35;
     if (s.carbRatio > 100) s.carbRatio = 5;
     if (s.carbMinutes < 60 || s.carbMinutes > 480) s.carbMinutes = 300;
     if (s.carbPeakMin < 15 || s.carbPeakMin >= s.carbMinutes) s.carbPeakMin = s.carbMinutes / 5;
-    if (s.insulinDiaMin < 120 || s.insulinDiaMin > 360) s.insulinDiaMin = 240;
-    if (s.insulinPeakMin < 30 || s.insulinPeakMin > s.insulinDiaMin / 2) s.insulinPeakMin = 75;
     if (s.staleMinutes < 6 || s.staleMinutes > 60) s.staleMinutes = 15;
 }
 
@@ -87,13 +84,10 @@ void Settings::load() {
         nsUrl = doc["nsurl"] | "";
         nsToken = doc["nstoken"] | "";
         showTreatments = doc["treat"] | true;
-        iobMinutes = doc["iobmin"] | 300;
         isf = doc["isf"] | isf;
         carbRatio = doc["cr"] | carbRatio;
         carbMinutes = doc["carbmin"] | carbMinutes;
         carbPeakMin = doc["cpeak"] | carbPeakMin;
-        insulinDiaMin = doc["idia"] | insulinDiaMin;
-        insulinPeakMin = doc["ipeak"] | insulinPeakMin;
         basalSchedule = doc["sched"] | basalSchedule.c_str();
         forecast = doc["forecast"] | forecast;
         staleMinutes = doc["stale"] | staleMinutes;
@@ -138,13 +132,10 @@ void Settings::save() const {
     doc["nsurl"] = nsUrl;
     doc["nstoken"] = nsToken;
     doc["treat"] = showTreatments;
-    doc["iobmin"] = iobMinutes;
     doc["isf"] = isf;
     doc["cr"] = carbRatio;
     doc["carbmin"] = carbMinutes;
     doc["cpeak"] = carbPeakMin;
-    doc["idia"] = insulinDiaMin;
-    doc["ipeak"] = insulinPeakMin;
     doc["sched"] = basalSchedule;
     doc["forecast"] = forecast;
     doc["stale"] = staleMinutes;
