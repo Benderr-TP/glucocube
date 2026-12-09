@@ -1,6 +1,6 @@
 # GlucoCube
 
-A fork of **[vortecguy/glucocube](https://github.com/vortecguy/glucocube)** ([project page](https://vortecguy.github.io/glucocube/)) that reads from **Nightscout or Nocturne** instead of Dexcom Share. · [Install guide](docs/INSTALL-SMART-WEATHER-CLOCK.md)
+A fork of **[vortecguy/glucocube](https://github.com/vortecguy/glucocube)** ([project page](https://vortecguy.github.io/glucocube/)) that reads from **Nightscout or Nocturne** instead of Dexcom Share. See the [install guide](docs/INSTALL-SMART-WEATHER-CLOCK.md).
 
 Open-source firmware that turns a **"Smart Weather Clock"** desk display into a Dexcom glucose monitor. It shows the current value, the trend arrow, the change since the last reading, and a 3-hour graph, read directly from **Dexcom Share**. No server, phone app or Nightscout site is needed.
 
