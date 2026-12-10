@@ -289,6 +289,7 @@ void loop() {
     portal::loop();
     if (portal::restartRequested()) {
         delay(200);
+        if (portal::eraseRequested()) ESP.eraseConfig();  // WiFi details the chip itself may keep
         ESP.restart();
     }
 

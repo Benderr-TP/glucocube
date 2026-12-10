@@ -155,7 +155,7 @@ esptool --port /dev/cu.usbserial-XXXX --baud 115200 write-flash 0 backups/DEV-st
 
 ### R3. Erase GlucoCube's saved settings
 
-This removes WiFi, Dexcom, the settings password and any saved panel settings, but keeps the firmware. Download mode, then:
+This removes WiFi, the site and token, the passwords and any saved panel settings, but keeps the firmware. If the settings page opens, use **Erase all settings** at the bottom. Otherwise, in download mode:
 
 ```sh
 esptool --port /dev/cu.usbserial-XXXX --baud 115200 erase-region 0x300000 0xFA000

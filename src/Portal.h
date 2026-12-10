@@ -18,5 +18,6 @@ void startHotspot();
 void stopHotspot();
 void loop();
 bool restartRequested();
+bool eraseRequested();  // the restart is a factory reset
 
 }  // namespace portal

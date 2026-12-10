@@ -23,6 +23,7 @@ WebServerT server(80);
 DNSServer dns;
 bool hotspot = false;
 bool restart = false;
+bool erase = false;
 uint32_t restartAt = 0;
 bool updateOk = false;
 bool uploadAccepted = false;
@@ -334,6 +335,20 @@ void inputs() {
     server.send(200, "application/json", out);
 }
 
+// POST /api/reset?confirm=erase -> forget every setting and restart in setup mode.
+void factoryReset() {
+    if (!allowed()) return;
+    if (server.arg("confirm") != "erase") {
+        server.send(400, "text/plain", "Add confirm=erase.");
+        return;
+    }
+    settings.clear();
+    server.send(200, "text/plain", "erased");
+    erase = true;
+    restart = true;
+    restartAt = millis() + 1500;
+}
+
 void updateUpload() {
     HTTPUpload& up = server.upload();
     // Decided once, so a refusal can never drop only part of an image.
@@ -409,6 +424,7 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
     server.on("/update", HTTP_POST, updateDone, updateUpload);
     server.on("/api/settings", HTTP_GET, sendSettings);
     server.on("/api/save", HTTP_POST, save);
+    server.on("/api/reset", HTTP_POST, factoryReset);
     server.on("/api/scan", HTTP_GET, scan);
     server.on("/api/brightness", HTTP_POST, brightness);
     server.on("/api/panel", HTTP_GET, panel);
@@ -436,6 +452,8 @@ void loop() {
 }
 
 void setBrightnessHook(std::function<void(int)> hook) { brightnessHook = hook; }
+
+bool eraseRequested() { return erase; }
 
 bool restartRequested() { return restart && (int32_t)(millis() - restartAt) >= 0; }
 

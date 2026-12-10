@@ -68,6 +68,7 @@ a{color:var(--accent)}
 <button type="submit">Save and restart</button><p id="msg" role="status"></p>
 </form>
 <p><a href="/update">Update firmware</a></p>
+<p><button type="button" id="erase">Erase all settings</button></p>
 </main><script>
 const $=id=>document.getElementById(id)
 const keepHint="Saved. Leave empty to keep it."
@@ -112,6 +113,12 @@ $("f").addEventListener("submit",async e=>{
   const r=await fetch("/api/save",{method:"POST",body:new URLSearchParams(new FormData($("f")))})
   $("msg").className=r.ok?"":"err"
   $("msg").textContent=r.ok?"Saved. GlucoCube is restarting; this page stops responding while it joins your WiFi.":"Could not save: "+await r.text()
+})
+$("erase").addEventListener("click",async()=>{
+  if(!confirm("Erase WiFi, site, token and passwords? The clock restarts in setup mode."))return
+  const r=await fetch("/api/reset",{method:"POST",body:new URLSearchParams({confirm:"erase"})})
+  $("msg").className=r.ok?"":"err"
+  $("msg").textContent=r.ok?"Erased. Join GlucoCube-Setup (password glucocube) to set it up again.":"Could not erase: "+await r.text()
 })
 load()
 </script></body></html>)HTML";
