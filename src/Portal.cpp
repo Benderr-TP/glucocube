@@ -43,7 +43,11 @@ bool addressedToUs() {
            (hotspot && hostIsDevice(host.c_str(), WiFi.softAPIP().toString().c_str(), name.c_str()));
 }
 
-bool fromOwnPage() { return originIsOwnPage(server.header("Origin").c_str(), server.hostHeader().c_str()); }
+bool fromOwnPage() {
+    // Check the length: the core empties a header between requests but leaves its old characters.
+    const String& origin = server.header("Origin");
+    return originIsOwnPage(origin.length() ? origin.c_str() : "", server.hostHeader().c_str());
+}
 
 // Slows down guessing: no password is checked for a moment after a wrong one.
 bool waitingAfterWrongPassword() { return wrongPasswordMs != 0 && millis() - wrongPasswordMs < WRONG_PASSWORD_WAIT_MS; }
