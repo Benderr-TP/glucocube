@@ -32,6 +32,8 @@ For Nightscout, create a subject with the `readable` role in its admin tools and
 
 The clock requests `/api/v1/entries/sgv.json`. A Nocturne token (starting `noc_`) is sent as `Authorization: Bearer`; any other token is sent in the `api-secret` header, which is how Nightscout accepts access tokens.
 
+Tested on the clock with Nocturne, and with Nightscout 15.0.9 using a `readable` access token and made-up readings.
+
 ## Installing
 
 There are no prebuilt downloads for this fork, so [build it](#building) first:
