@@ -144,6 +144,13 @@ static void testTimezones() {
     CHECK(!timezoneOffered(""));
 }
 
+static void testTokenHeader() {
+    CHECK(nightscout::tokenIsBearer("noc_abc123"));
+    CHECK(!nightscout::tokenIsBearer("glucocube-0123456789abcdef"));
+    CHECK(!nightscout::tokenIsBearer("noc"));
+    CHECK(!nightscout::tokenIsBearer(""));
+}
+
 static void testHost() {
     char h[64];
     CHECK(nightscout::normalizeHost("https://Example.com/", h, sizeof h) && strcmp(h, "example.com") == 0);
@@ -190,6 +197,7 @@ int main() {
     testHotspotPassword();
     testWebGuard();
     testTimezones();
+    testTokenHeader();
     testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;

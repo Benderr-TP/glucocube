@@ -132,7 +132,7 @@ input,button{font:inherit}button{font-weight:600;border:0;border-radius:8px;padd
 p{color:#94a2ab;margin:0}a{color:#38c172}</style></head><body><main>
 <h1>Update firmware</h1>
 <p>Choose a GlucoCube <b>firmware.bin</b> built for this board. Keep the device powered until it restarts.</p>
-<form id="f"><input id="file" type="file" accept=".bin" required> <button>Upload</button></form>
+<form id="f"><input id="file" type="file" accept=".bin,.gz" required> <button>Upload</button></form>
 <p id="msg" role="status"></p><p><a href="/">Back to settings</a></p>
 </main><script>
 document.getElementById("f").addEventListener("submit",e=>{

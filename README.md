@@ -28,7 +28,9 @@ This is a fork of [vortecguy/glucocube](https://github.com/vortecguy/glucocube),
 - An API token that can only read glucose. In Nocturne, grant `glucose.read` only, and consider limiting it to the last 24 hours.
 - 2.4 GHz WiFi.
 
-The clock requests `/api/v1/entries/sgv.json` and sends the token as `Authorization: Bearer <token>`. **This has been tested with Nocturne only.** Plain Nightscout is untested and may not accept a token sent this way.
+For Nightscout, create a subject with the `readable` role in its admin tools and use that subject's access token, not your `API_SECRET`.
+
+The clock requests `/api/v1/entries/sgv.json`. A Nocturne token (starting `noc_`) is sent as `Authorization: Bearer`; any other token is sent in the `api-secret` header, which is how Nightscout accepts access tokens.
 
 ## Installing
 

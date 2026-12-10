@@ -55,7 +55,11 @@ Result fetch(const Settings& s, int maxCount, ReadingBuffer& out) {
     http.useHTTP10(true);  // no chunked encoding, so the body can be parsed straight from the stream
     const String path = String("/api/v1/entries/sgv.json?count=") + maxCount;
     if (!http.begin(client, host, port, path, true)) return Result::NetworkError;
-    http.addHeader("Authorization", String("Bearer ") + s.siteToken);
+    if (tokenIsBearer(s.siteToken.c_str())) {
+        http.addHeader("Authorization", String("Bearer ") + s.siteToken);
+    } else {
+        http.addHeader("api-secret", s.siteToken);
+    }
     http.addHeader("Accept", "application/json");
     http.setUserAgent("GlucoCube/" GLUCOCUBE_VERSION);
 

@@ -39,6 +39,10 @@ inline bool normalizeHost(const char* in, char* out, size_t outLen) {
     return true;
 }
 
+// Nocturne takes its "noc_" tokens as "Authorization: Bearer". Nightscout reads that header as a
+// signed login (JWT) and refuses an access token there, but accepts one in "api-secret".
+inline bool tokenIsBearer(const char* token) { return token != nullptr && strncmp(token, "noc_", 4) == 0; }
+
 // Nightscout's "direction" strings. They match Dexcom's names except for the last two.
 inline Trend trendFromDirection(const char* s) {
     if (s == nullptr) return Trend::None;
