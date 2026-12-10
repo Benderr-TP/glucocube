@@ -1,6 +1,6 @@
 # GlucoCube
 
-Open-source firmware that turns a cheap **"Smart Weather Clock"** desk cube into a glucose display that reads from **[Nocturne](https://github.com/nightscout/nocturne) or Nightscout**.
+Open-source firmware that turns a cheap **"Smart Weather Clock"** desk cube into a glucose display that reads from **[Nocturne](https://github.com/nightscout/nocturne) or [Nightscout](https://github.com/nightscout/cgm-remote-monitor)**.
 
 This is a fork of [vortecguy/glucocube](https://github.com/vortecguy/glucocube), which reads from Dexcom Share. This fork replaces Dexcom Share with your own glucose site and hardens the clock's WiFi setup and settings page.
 
