@@ -13,7 +13,7 @@ Put a piece of tape on each unit and write DEV or KEEP on it. The two look ident
 
 **Ground rules**
 
-- **Back up before the first write if you might want the stock firmware back.** The maker does not publish it, so a serial backup is the only way back.
+- **Back up before the first write if you might want the stock firmware back.** Some makers do not publish it (JUZIPi does [for the SD PRO](https://github.com/JUZIPi-tech/SD_PRO)), so a serial backup may be the only way back.
 - **3.3 V only.** The ESP8266 is not 5 V tolerant. Set the adapter to 3.3 V before connecting anything.
 - **One power source.** Power the board from its USB-C port, and connect only GND, TX, RX and GPIO0 from the adapter. Leave the adapter's 3V3 pin unconnected.
 - **Never commit backups.** Backups contain your WiFi password and the maker's firmware. The `backups/` folder is in `.gitignore`.
@@ -27,14 +27,13 @@ Once GlucoCube runs on a unit, no cable is needed:
 ```sh
 make -C test/host test && make -C test/host preview     # check on the computer
 pio run                                                  # build
-curl -F "firmware=@.pio/build/weather_clock/firmware.bin" http://<ip>/update
-#     add  -u admin:<password>  if a settings password is set
-curl http://<ip>/api/status                              # check it came back
+curl -u admin -F "firmware=@.pio/build/weather_clock/firmware.bin" http://<ip>/update   # asks for the settings password
+curl -u admin http://<ip>/api/status                     # check it came back
 ```
 
-The web server pauses for up to 20 seconds while the clock fetches from Dexcom. If an upload or status call times out, try again a moment later.
+The web server pauses while the clock fetches from your glucose site, usually for a few seconds. If an upload or status call times out, try again a moment later.
 
-`/api/status` shows the version, WiFi and Dexcom state, the latest reading, free memory, uptime, the last reset reason, and details of the last Dexcom request (`dexcomLast`). A `resetReason` other than a power-on or software restart means the firmware crashed.
+`/api/status` shows the version, WiFi and site connection, the latest reading, free memory, uptime, the last reset reason, and details of the last request (`lastRequest`). A `resetReason` other than a power-on or software restart means the firmware crashed.
 
 ### Display and input tools
 
@@ -96,7 +95,7 @@ The script reads the 4 MB flash in 256 KB chunks with retries, because cheap ada
 
 ## Test checklist
 
-Run these on DEV for each candidate build, and note the results in the [logbook](#logbook). Expected screens are in `docs/screens/`, and `make -C test/host preview` renders all of them. After changing screens or the version, `python3 tools/site.py` rebuilds the project page (`docs/index.html`).
+Run these on DEV for each candidate build, and note the results in the [logbook](#logbook). Expected screens are in `docs/screens/`, and `make -C test/host preview` renders all of them.
 
 | # | Test | How | Pass when |
 |---|---|---|---|
@@ -105,13 +104,13 @@ Run these on DEV for each candidate build, and note the results in the [logbook]
 | T3 | Setup hotspot | Phone WiFi list | **GlucoCube-Setup** appears; it asks for the password on the screen; joining it opens the settings page |
 | T4 | Join WiFi | Save settings | The screen shows the IP address; `http://glucocube-<chip id>.local` opens the page |
 | T5 | Clock | Compare with your phone | Correct time zone and 12/24-hour format |
-| T6 | Dexcom | Enter the Share login | The value and arrow match the Dexcom app within 5 minutes |
+| T6 | Glucose site | Enter the site address and token | The value and arrow match your CGM app within 5 minutes |
 | T7 | New readings | Watch for 15 minutes | Each new reading appears within about a minute of the app |
 | T8 | Old data | Block the clock's internet for 20 minutes | The value turns gray and crossed out after 15 minutes, and recovers |
-| T9 | Wrong password | Save a wrong Dexcom password | "Dexcom login failed", no repeated attempts; fixing it recovers |
+| T9 | Wrong token | Save a wrong API token | "Token refused", no repeated attempts; fixing it recovers |
 | T10 | Power cycle | Unplug for 10 s | Same settings; it reconnects and readings come back |
-| T11 | WiFi lost | Turn the router off for 3+ minutes | The GlucoCube-Setup hotspot appears; it closes and readings resume when WiFi is back |
-| T12 | Settings password | Set one, reload the page | The browser asks for user `admin` |
+| T11 | WiFi lost | Block the clock in the router, or turn the router off, for 3+ minutes, then undo it | The GlucoCube-Setup hotspot appears; it closes and readings resume when WiFi is back |
+| T12 | Settings password | Reload the page | The browser asks for user `admin` |
 | T13 | Update over WiFi | Upload the same file at `/update` | Restarts with settings kept |
 | T14 | Brightness | Drag both sliders | The screen follows live; the values survive a restart |
 | T15 | Night dimming | Set a window starting in 2 minutes | `brightnessNow` in `/api/status` switches to the night level and back |
@@ -131,7 +130,7 @@ Run these on DEV for each candidate build, and note the results in the [logbook]
 | Nothing at all after an update | Bad image | **R1** |
 | Can't reach it after moving networks | Saved WiFi is gone | Wait 3 minutes for the **GlucoCube-Setup** hotspot |
 | Forgot the settings password | | **R3** |
-| "Dexcom login failed" | Wrong login or region, a Follow account, or Share is off | Fix the login in settings and save |
+| "Token refused" | Wrong or revoked token, or it cannot read glucose | Enter a new token in settings and save |
 | esptool can't connect | Not in download mode, TX/RX swapped, no common ground | **R4** |
 | Want to go back to stock | | **R2** |
 
@@ -195,7 +194,7 @@ Only when DEV has passed T1–T17 with the exact file you're about to install:
 
 1. Update KEEP the same way it worked on DEV, usually over WiFi.
 2. Run T1–T10 on KEEP.
-3. Tag the version in git (`git tag v0.1.7 && git push --tags`) so you always know what KEEP runs.
+3. Tag the version in git (`git tag <name> && git push origin <name>`) so you always know what KEEP runs.
 
 ## Logbook
 
@@ -207,4 +206,4 @@ Keep this in `backups/LOGBOOK.md` (not committed). One row per attempt.
 
 ---
 
-GlucoCube is a hobby project, not a medical device. Keep using the Dexcom app and its alarms.
+GlucoCube is a hobby project, not a medical device. Keep using your CGM app and its alarms.

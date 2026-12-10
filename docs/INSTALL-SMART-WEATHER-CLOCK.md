@@ -2,18 +2,18 @@
 
 This guide covers the unbranded ESP8266 desk clocks sold as **"Smart Weather Clock"** or **"Mini Clock"**. Each is a small cube with a 1.54" 240×240 colour screen, powered over USB-C. You can install GlucoCube on them from a browser, without opening the case.
 
-It was tested on two units sold as the TAPDRA "Mini Clock", whose stock firmware has an **ElegantOTA** update page.
+These steps and screenshots are for units whose stock firmware has an **ElegantOTA** update page. For JUZIPi "SD PRO" stock firmware, see [Installing in the README](../README.md#installing), then continue from [Step 3](#step-3-first-setup).
 
-> **Not a medical device.** GlucoCube can show old, delayed or missing data. Keep using the Dexcom app and its alarms. Never use the clock for treatment decisions.
+> **Not a medical device.** GlucoCube can show old, delayed or missing data. Keep using your CGM app and its alarms. Never use the clock for treatment decisions.
 
-> **There is no way back to the stock firmware** unless you first save a copy of it over a serial cable (see [Recovery](#recovery)). The manufacturer does not publish it.
+> **There is no way back to the stock firmware** unless you first save a copy of it over a serial cable (see [Recovery](#recovery)). Some makers do not publish it.
 
 ## What you need
 
 - The clock, set up with its stock firmware and joined to your 2.4 GHz WiFi. Note the IP address it shows in the top-left corner of the screen.
 - A computer on the same WiFi.
-- The GlucoCube file for this clock: **`glucocube-<version>.bin.gz`** from the releases page. Use the compressed `.bin.gz` file. The stock update page only has room for about 550 KB, and the uncompressed `.bin` is bigger.
-- The Dexcom account login of the person wearing the sensor (the login in their own Dexcom app, not a Follow account), with **Share** turned on in their app.
+- The GlucoCube file, **`glucocube.bin.gz`**, which you [build yourself](../README.md#building) and compress with `gzip -9 -n -c .pio/build/weather_clock/firmware.bin > glucocube.bin.gz`. The stock update page only has room for about 550 KB, and the uncompressed `.bin` is bigger.
+- A Nocturne or Nightscout site and an API token that can only read glucose. See [What you need](../README.md#what-you-need).
 
 ## Step 1: Check that you have the right clock
 
@@ -30,7 +30,7 @@ If the badge reads ESP32, or the update page looks different, stop. You have a d
 ## Step 2: Upload GlucoCube
 
 1. On the ElegantOTA page, leave **Firmware** selected.
-2. Click **Choose File** and pick `glucocube-<version>.bin.gz`. The upload starts as soon as you pick the file.
+2. Click **Choose File** and pick `glucocube.bin.gz`. The upload starts as soon as you pick the file.
 
    ![The upload in progress at 35 percent](img/install/03-uploading.jpg)
 
@@ -48,18 +48,15 @@ The screen shows **Welcome to GlucoCube**:
 
 1. On your phone, join the WiFi network **GlucoCube-Setup** (password `glucocube` unless you changed it; the clock shows it). The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
 2. Choose your WiFi network and enter its password.
-3. Enter the Dexcom Share login and choose the account region.
-4. Check the display settings and glucose limits, then tap **Save and restart**.
-
-![GlucoCube settings: WiFi and Dexcom Share](img/install/05-settings-top.jpg)
+3. Enter your site address (`https://example.com`, with no path) and the API token.
+4. Choose a **settings password** (required) and your own **hotspot password**.
+5. Check the display settings and glucose limits, then tap **Save and restart**.
 
 ![GlucoCube settings: units, time zone, daytime brightness and night dimming](img/install/06-settings-display.jpg)
 
-![GlucoCube settings: glucose limits, settings password, Save and restart](img/install/07-settings-bottom.jpg)
-
 After about 30 seconds the clock joins your WiFi, sets its clock, and shows the latest reading. It shows its address on screen while it starts. It also answers at `http://glucocube-<chip id>.local` on most networks, for example `http://glucocube-57d9dd.local`.
 
-The page asks you to choose a **settings password**. Opening the settings or uploading firmware over your WiFi needs it.
+Opening the settings or uploading firmware over your WiFi needs the user name `admin` and your settings password.
 
 ## Step 4: Adjust the screen
 
@@ -92,25 +89,24 @@ Open **Update firmware** at the bottom of the settings page, or `http://<clock's
 
 `http://<clock's IP>/api/status` shows what the clock is doing, with no passwords in it:
 
-![The status page: version, board, WiFi, Dexcom connected, latest value, free memory](img/install/09-status.jpg)
-
 | Field | Meaning |
 |---|---|
-| `dexcom` | `connected`, `login failed`, `cannot reach Dexcom`, or `unexpected Dexcom response` |
+| `source` | `connected`, `token refused`, `cannot reach the site`, `unexpected site response`, `starting` or `not set up` |
 | `sgv`, `readingAgeSeconds` | The latest value and how old it is |
 | `brightnessNow` | The brightness in use (day or night level) |
 | `resetReason` | Why the clock last restarted. Anything other than a power-on or software restart means a crash |
-| `dexcomLast` | Details of the last Dexcom request, useful when reporting a problem |
+| `lastRequest` | Details of the last request to your site, useful when reporting a problem |
+| `wifiRetries` | Fresh attempts to rejoin WiFi since the clock started |
 
-The clock's web pages pause for up to 20 seconds while it fetches from Dexcom, every 5 minutes. If a page doesn't load, try again a moment later.
+The clock's web pages pause while it fetches from your site every 5 minutes, usually for a few seconds. If a page doesn't load, try again a moment later.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| The number is gray and crossed out | Dexcom has had no new reading for 15 minutes. Check the sensor and the phone running the Dexcom app. The clock catches up by itself. |
-| **Dexcom login failed** | The username or password is wrong, or it's a Follow account. Fix it in the settings. The clock stops trying until the settings change, so it can't lock the account. |
-| **Can't join WiFi** or **WiFi lost** | After 3 minutes without WiFi, the clock opens the **GlucoCube-Setup** hotspot again while it keeps retrying. Join it to fix the WiFi settings. It closes by itself when WiFi comes back. |
+| The number is gray and crossed out | There has been no new reading for 15 minutes. Check the sensor, the app that uploads to your site, and the site. The clock catches up by itself. |
+| **Token refused** | The site did not accept the token, or the token cannot read glucose. Enter a new one in the settings. The clock stops trying until you save or restart it. |
+| **Can't join WiFi** or **WiFi lost** | After 3 minutes without WiFi, the clock opens the **GlucoCube-Setup** hotspot again while it keeps retrying every minute (it pauses while a device is on the hotspot). Join it to fix the WiFi settings. It closes by itself when WiFi comes back. |
 | Backlight on, screen blank | The panel needs different SPI settings. Try `curl -u admin -X POST "http://<clock's IP>/api/panel?mode=3&label=1"`, or `mode=0`, and watch for a numbered test pattern. Add `&save=1` to the one that works. |
 | Colours look wrong in a photo | Phone cameras often blow out this screen: red can photograph as orange and dark green as bright green. Judge the colours by eye. |
 
