@@ -105,7 +105,12 @@ void save() {
         server.send(400, "text/plain", "Enter the WiFi network name.");
         return;
     }
-    if (server.arg("wifipw").length()) s.wifiPassword = server.arg("wifipw");
+    // A saved password is only ever tried on the network it was entered for.
+    if (server.arg("wifipw").length()) {
+        s.wifiPassword = server.arg("wifipw");
+    } else if (s.wifiSsid != settings.wifiSsid) {
+        s.wifiPassword = "";
+    }
     String site = server.arg("site");
     site.trim();
     if (site.length()) {

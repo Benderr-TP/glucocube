@@ -78,7 +78,7 @@ async function load(){
     for(const k of ["ssid","site","units","h24","tz","bright","nstart","nend","nbright","ulow","low","high","uhigh"]) if(k in s) $(k).value=s[k]
     $("ndim").checked=!!s.ndim
     $("nbrightOut").textContent=$("nbright").value+"%"
-    $("wifipwHint").textContent=s.hasWifiPassword?keepHint:""
+    $("wifipwHint").textContent=s.hasWifiPassword?keepHint+" Changing the network clears it.":""
     $("tokenHint").textContent=s.hasToken?keepHint+" Changing the site clears it.":""
     $("adminHint").textContent=s.hasAdminPassword?"A password is set. Leave empty to keep it.":"No password set."
     $("brightOut").textContent=$("bright").value+"%"
