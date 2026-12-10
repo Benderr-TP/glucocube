@@ -95,7 +95,7 @@ async function load(){
 // settings are stored when a control is released, without a restart.
 let busy=false,next=null
 function send(q){if(busy){next=q;return}busy=true
-  fetch("/api/brightness?"+q).catch(()=>{}).finally(()=>{busy=false;if(next){const n=next;next=null;send(n)}})}
+  fetch("/api/brightness",{method:"POST",body:new URLSearchParams(q)}).catch(()=>{}).finally(()=>{busy=false;if(next){const n=next;next=null;send(n)}})}
 function storeBrightness(){
   send(new URLSearchParams({bright:$("bright").value,ndim:$("ndim").checked?1:0,nstart:$("nstart").value,
     nend:$("nend").value,nbright:$("nbright").value,save:1}).toString())

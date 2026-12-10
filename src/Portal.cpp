@@ -14,6 +14,7 @@ using WebServerT = ESP8266WebServer;
 #include "PortalHtml.h"
 #include "Schedule.h"
 #include "Settings.h"
+#include "WebGuard.h"
 
 namespace portal {
 namespace {
@@ -24,6 +25,7 @@ bool hotspot = false;
 bool restart = false;
 uint32_t restartAt = 0;
 bool updateOk = false;
+bool uploadAccepted = false;
 bool panelUnsaved = false;  // a panel test changed the wiring in use without saving it
 String updateError;
 std::function<String()> status;
@@ -31,7 +33,29 @@ std::function<void(int)> brightnessHook;
 
 // The settings password protects everything once the device is on the home network. On the setup
 // hotspot its own WiFi password does that job, so a forgotten settings password can be replaced.
+bool addressedToUs() {
+    const String host = server.hostHeader();
+    const String name = WiFi.hostname();
+    return hostIsDevice(host.c_str(), WiFi.localIP().toString().c_str(), name.c_str()) ||
+           (hotspot && hostIsDevice(host.c_str(), WiFi.softAPIP().toString().c_str(), name.c_str()));
+}
+
+bool fromOwnPage() { return originIsOwnPage(server.header("Origin").c_str(), server.hostHeader().c_str()); }
+
 bool allowed() {
+    if (!addressedToUs()) {
+        if (hotspot) {  // a phone's captive portal check: send it to the settings page
+            server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/", true);
+            server.send(302, "text/plain", "");
+        } else {
+            server.send(403, "text/plain", "Open GlucoCube by its IP address or .local name.");
+        }
+        return false;
+    }
+    if (!fromOwnPage()) {
+        server.send(403, "text/plain", "Refused: the request came from another web page.");
+        return false;
+    }
     if (hotspot || settings.adminPassword.length() == 0) return true;
     if (server.authenticate("admin", settings.adminPassword.c_str())) return true;
     server.requestAuthentication(BASIC_AUTH, "GlucoCube");
@@ -138,8 +162,8 @@ void save() {
     restartAt = millis() + 1500;
 }
 
-// GET /api/brightness?preview=40            -> show 40% now (not saved)
-// GET /api/brightness?bright=..&ndim=..&nstart=..&nend=..&nbright=..&save=1 -> store and apply now,
+// POST /api/brightness?preview=40            -> show 40% now (not saved)
+// POST /api/brightness?bright=..&ndim=..&nstart=..&nend=..&nbright=..&save=1 -> store and apply now,
 // without a restart. Any subset of the fields may be sent.
 void brightness() {
     if (!allowed()) return;
@@ -281,13 +305,16 @@ void inputs() {
 }
 
 void updateUpload() {
-    if (!hotspot && settings.adminPassword.length() &&
-        !server.authenticate("admin", settings.adminPassword.c_str())) {
-        return;  // the final handler answers with the auth request
-    }
     HTTPUpload& up = server.upload();
+    // Decided once, so a refusal can never drop only part of an image.
     if (up.status == UPLOAD_FILE_START) {
         updateOk = false;
+        uploadAccepted = addressedToUs() && fromOwnPage() &&
+                         (hotspot || settings.adminPassword.length() == 0 ||
+                          server.authenticate("admin", settings.adminPassword.c_str()));
+    }
+    if (!uploadAccepted) return;  // the final handler answers
+    if (up.status == UPLOAD_FILE_START) {
         updateError = "";
         // As in the core's own update server: stop UDP users (mDNS, NTP) so the upload has the
         // memory, and offer the whole free space; gzip-compressed images (.bin.gz) are accepted.
@@ -306,6 +333,7 @@ void updateUpload() {
 void updateDone() {
     if (!allowed()) return;
     if (updateOk) {
+        updateOk = false;
         server.send(200, "text/plain", "ok");
         restart = true;
         restartAt = millis() + 1500;
@@ -351,7 +379,7 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
     server.on("/api/settings", HTTP_GET, sendSettings);
     server.on("/api/save", HTTP_POST, save);
     server.on("/api/scan", HTTP_GET, scan);
-    server.on("/api/brightness", HTTP_GET, brightness);
+    server.on("/api/brightness", HTTP_POST, brightness);
     server.on("/api/panel", HTTP_GET, panel);
     server.on("/api/inputs", HTTP_GET, inputs);
     server.on("/api/status", HTTP_GET, [] {
@@ -366,6 +394,7 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
             server.send(404, "text/plain", "Not found");
         }
     });
+    server.collectHeaders("Origin");
     server.begin();
 }
 

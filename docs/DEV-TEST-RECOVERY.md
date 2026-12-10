@@ -41,7 +41,7 @@ The web server pauses for up to 20 seconds while the clock fetches from Dexcom. 
 | Call | Use |
 |---|---|
 | `/api/panel` | Shows the panel wiring in use. Add `mode=`, `hz=`, `cs=`, `dc=`, `rst=`, `rot=` or `inv=` to try other settings live; a numbered test pattern shows which worked. Add `save=1` to keep it. Only safe GPIOs are accepted. |
-| `/api/brightness?preview=40` | Shows a brightness for 15 seconds without saving it. |
+| `POST /api/brightness?preview=40` | Shows a brightness for 15 seconds without saving it. |
 | `/api/inputs?ms=10000` | Samples GPIO 4, 12, 16 and A0 for up to 15 seconds and reports changes. This is for finding a button on a different clone; on the tested units nothing is connected. |
 
 ---

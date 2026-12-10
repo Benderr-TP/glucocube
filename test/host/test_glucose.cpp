@@ -6,6 +6,7 @@
 #include "Hotspot.h"
 #include "NightscoutParse.h"
 #include "Schedule.h"
+#include "WebGuard.h"
 
 static int failures = 0;
 #define CHECK(cond)                                                    \
@@ -117,6 +118,25 @@ static void testHotspotPassword() {
     CHECK(!hotspotPasswordValid(""));
 }
 
+static void testWebGuard() {
+    const char* ip = "192.168.1.20";
+    const char* name = "glucocube-0a1b2c";
+    CHECK(hostIsDevice("192.168.1.20", ip, name));
+    CHECK(hostIsDevice("192.168.1.20:80", ip, name));
+    CHECK(hostIsDevice("GlucoCube-0A1B2C.local", ip, name));
+    CHECK(hostIsDevice("glucocube-0a1b2c", ip, name));
+    CHECK(!hostIsDevice("192.168.1.21", ip, name));
+    CHECK(!hostIsDevice("192.168.1.200", ip, name));
+    CHECK(!hostIsDevice("evil.example.com", ip, name));
+    CHECK(!hostIsDevice("glucocube-0a1b2c.example.com", ip, name));
+    CHECK(!hostIsDevice("", ip, name));
+    CHECK(originIsOwnPage("", ip));
+    CHECK(originIsOwnPage("http://192.168.1.20", ip));
+    CHECK(!originIsOwnPage("http://evil.example.com", ip));
+    CHECK(!originIsOwnPage("https://192.168.1.20", ip));
+    CHECK(!originIsOwnPage("null", ip));
+}
+
 static void testHost() {
     char h[64];
     CHECK(nightscout::normalizeHost("https://Example.com/", h, sizeof h) && strcmp(h, "example.com") == 0);
@@ -161,6 +181,7 @@ int main() {
     testNightscoutParsing();
     testFutureReadings();
     testHotspotPassword();
+    testWebGuard();
     testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;
