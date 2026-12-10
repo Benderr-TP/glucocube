@@ -26,6 +26,8 @@ bool restart = false;
 uint32_t restartAt = 0;
 bool updateOk = false;
 bool uploadAccepted = false;
+uint32_t wrongPasswordMs = 0;  // when the last wrong settings password arrived (0 = none)
+constexpr uint32_t WRONG_PASSWORD_WAIT_MS = 2000;
 bool panelUnsaved = false;  // a panel test changed the wiring in use without saving it
 String updateError;
 std::function<String()> status;
@@ -42,6 +44,9 @@ bool addressedToUs() {
 
 bool fromOwnPage() { return originIsOwnPage(server.header("Origin").c_str(), server.hostHeader().c_str()); }
 
+// Slows down guessing: no password is checked for a moment after a wrong one.
+bool waitingAfterWrongPassword() { return wrongPasswordMs != 0 && millis() - wrongPasswordMs < WRONG_PASSWORD_WAIT_MS; }
+
 bool allowed() {
     if (!addressedToUs()) {
         if (hotspot) {  // a phone's captive portal check: send it to the settings page
@@ -57,7 +62,12 @@ bool allowed() {
         return false;
     }
     if (hotspot || settings.adminPassword.length() == 0) return true;
+    if (waitingAfterWrongPassword()) {
+        server.send(429, "text/plain", "Wrong password. Wait a moment and try again.");
+        return false;
+    }
     if (server.authenticate("admin", settings.adminPassword.c_str())) return true;
+    if (server.hasHeader("Authorization")) wrongPasswordMs = millis() | 1;
     server.requestAuthentication(BASIC_AUTH, "GlucoCube");
     return false;
 }
@@ -331,7 +341,8 @@ void updateUpload() {
         updateOk = false;
         uploadAccepted = addressedToUs() && fromOwnPage() &&
                          (hotspot || settings.adminPassword.length() == 0 ||
-                          server.authenticate("admin", settings.adminPassword.c_str()));
+                          (!waitingAfterWrongPassword() &&
+                           server.authenticate("admin", settings.adminPassword.c_str())));
     }
     if (!uploadAccepted) return;  // the final handler answers
     if (up.status == UPLOAD_FILE_START) {
