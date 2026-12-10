@@ -202,11 +202,23 @@ void scan() {
 }
 
 // GET /api/panel                       -> the panel wiring in use
-// GET /api/panel?mode=3&hz=20000000...  -> try it now and draw a numbered test pattern (label=)
+// POST /api/panel?mode=3&hz=20000000... -> try it now and draw a numbered test pattern (label=)
 //                 &save=1               -> also keep it across restarts
 // Parameters: sclk mosi cs dc rst (GPIO, -1 = none), mode (0/3), hz, inv (0/1), rot (0-3), hold (ms).
+// The test tools can blank or relabel the screen, so on the home network they need a password set.
+bool testToolsAllowed() {
+    if (hotspot || settings.adminPassword.length()) return true;
+    server.send(403, "text/plain", "Set a settings password to use the test tools.");
+    return false;
+}
+
 void panel() {
     if (!allowed()) return;
+    if (server.method() == HTTP_GET && server.args() > 0) {
+        server.send(405, "text/plain", "Use POST to change the panel.");
+        return;
+    }
+    if (server.method() == HTTP_POST && !testToolsAllowed()) return;
     PanelConfig c = settings.panel;
     bool changed = false;
     auto pin = [&](const char* name, int8_t& v) {
@@ -254,17 +266,20 @@ void panel() {
     server.send(200, "application/json", out);
 }
 
-// GET /api/inputs?ms=10000 -> samples the GPIOs the panel and backlight do not use, plus A0 on the
+// POST /api/inputs?ms=10000 -> samples the GPIOs the panel and backlight do not use, plus A0 on the
 // ESP8266, and reports how often each changed. For finding a touch pad or button on a clone: call
 // it, then tap or hold the case while it runs. Read-only; blocks the device for up to 15 s.
 void inputs() {
-    if (!allowed()) return;
+    if (!allowed() || !testToolsAllowed()) return;
     const uint8_t pins[] = {4, 12, 16};
     uint32_t ms = server.hasArg("ms") ? (uint32_t)server.arg("ms").toInt() : 10000;
     if (ms > 15000) ms = 15000;
     const size_t n = sizeof pins;
     int first[n], last[n], changes[n], lowMs[n];
     for (size_t i = 0; i < n; i++) {
+        const PanelConfig& p = settings.panel;
+        const int8_t pin = pins[i];
+        if (pin == p.sclk || pin == p.mosi || pin == p.cs || pin == p.dc || pin == p.rst) continue;  // in use
         pinMode(pins[i], pins[i] == 16 ? INPUT : INPUT_PULLUP);
     }
     delay(5);
@@ -381,7 +396,8 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
     server.on("/api/scan", HTTP_GET, scan);
     server.on("/api/brightness", HTTP_POST, brightness);
     server.on("/api/panel", HTTP_GET, panel);
-    server.on("/api/inputs", HTTP_GET, inputs);
+    server.on("/api/panel", HTTP_POST, panel);
+    server.on("/api/inputs", HTTP_POST, inputs);
     server.on("/api/status", HTTP_GET, [] {
         if (allowed()) server.send(200, "application/json", status ? status() : "{}");
     });

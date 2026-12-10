@@ -40,9 +40,9 @@ The web server pauses for up to 20 seconds while the clock fetches from Dexcom. 
 
 | Call | Use |
 |---|---|
-| `/api/panel` | Shows the panel wiring in use. Add `mode=`, `hz=`, `cs=`, `dc=`, `rst=`, `rot=` or `inv=` to try other settings live; a numbered test pattern shows which worked. Add `save=1` to keep it. Only safe GPIOs are accepted. |
+| `/api/panel` | Shows the panel wiring in use. `POST` with `mode=`, `hz=`, `cs=`, `dc=`, `rst=`, `rot=` or `inv=` to try other settings live; a numbered test pattern shows which worked. Add `save=1` to keep it. Only safe GPIOs are accepted. |
 | `POST /api/brightness?preview=40` | Shows a brightness for 15 seconds without saving it. |
-| `/api/inputs?ms=10000` | Samples GPIO 4, 12, 16 and A0 for up to 15 seconds and reports changes. This is for finding a button on a different clone; on the tested units nothing is connected. |
+| `POST /api/inputs?ms=10000` | Samples GPIO 4, 12, 16 and A0 for up to 15 seconds and reports changes. This is for finding a button on a different clone; on the tested units nothing is connected. |
 
 ---
 
@@ -124,9 +124,9 @@ Run these on DEV for each candidate build, and note the results in the [logbook]
 
 | Symptom | Most likely cause | Fix |
 |---|---|---|
-| Backlight on, screen blank | Panel SPI settings | Try `/api/panel?mode=3&label=1` (or `mode=0`) and look for the test pattern; add `&save=1` |
-| Upside down or sideways | Rotation | `/api/panel?rot=0&save=1` (0–3) |
-| Colours look like a negative | Panel inversion | `/api/panel?inv=0&save=1` |
+| Backlight on, screen blank | Panel SPI settings | `POST /api/panel?mode=3&label=1` (or `mode=0`) and look for the test pattern; add `&save=1` |
+| Upside down or sideways | Rotation | `POST /api/panel?rot=0&save=1` (0–3) |
+| Colours look like a negative | Panel inversion | `POST /api/panel?inv=0&save=1` |
 | Restarts over and over | A crash at start-up, or weak USB power | Check `resetReason` in `/api/status` if it stays up long enough. Try a better USB supply. Otherwise **R1**. |
 | Nothing at all after an update | Bad image | **R1** |
 | Can't reach it after moving networks | Saved WiFi is gone | Wait 3 minutes for the **GlucoCube-Setup** hotspot |
@@ -174,7 +174,7 @@ The clock starts in setup mode afterwards.
 
 ### Clones wired differently
 
-Panel pins, SPI mode, inversion and rotation can all be changed at run time with `/api/panel`, with no rebuild. To change the built-in defaults instead, add a dev build to `platformio.local.ini` (git-ignored):
+Panel pins, SPI mode, inversion and rotation can all be changed at run time with `POST /api/panel`, with no rebuild. To change the built-in defaults instead, add a dev build to `platformio.local.ini` (git-ignored):
 
 ```ini
 [env:dev]
