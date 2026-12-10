@@ -112,8 +112,8 @@ int main() {
     s.mode = ScreenMode::Setup;
     s.clockValid = false;
     s.title = "Welcome to GlucoCube";
-    s.line1 = "On your phone, join WiFi";
-    s.line2 = "\"GlucoCube-Setup\" and open";
+    s.line1 = "Join WiFi \"GlucoCube-Setup\"";
+    s.line2 = "Password: glucocube";
     s.line3 = "http://192.168.4.1";
     render("09-setup", s);
 

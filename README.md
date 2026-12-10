@@ -49,7 +49,7 @@ Before you start:
 
 ## Setting up
 
-1. On a phone, join the WiFi network **GlucoCube-Setup**. The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
+1. On a phone, join the WiFi network **GlucoCube-Setup** (password `glucocube` unless you changed it; the clock shows it). The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
 2. Choose your WiFi network and enter its password.
 3. Enter the Dexcom Share login and pick the account region (United States, or outside).
 4. Choose units, clock format, time zone, brightness and glucose limits, then tap **Save and restart**.

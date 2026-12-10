@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "Glucose.h"
+#include "Hotspot.h"
 #include "NightscoutParse.h"
 #include "Schedule.h"
 
@@ -106,6 +107,16 @@ static void testFutureReadings() {
     CHECK(only.empty());
 }
 
+static void testHotspotPassword() {
+    CHECK(hotspotPasswordValid(DEFAULT_HOTSPOT_PASSWORD));
+    CHECK(hotspotPasswordValid("12345678"));
+    CHECK(hotspotPasswordValid("1234567890123456"));
+    CHECK(!hotspotPasswordValid("1234567"));
+    CHECK(!hotspotPasswordValid("12345678901234567"));
+    CHECK(!hotspotPasswordValid("abcdefg\n"));
+    CHECK(!hotspotPasswordValid(""));
+}
+
 static void testHost() {
     char h[64];
     CHECK(nightscout::normalizeHost("https://Example.com/", h, sizeof h) && strcmp(h, "example.com") == 0);
@@ -149,6 +160,7 @@ int main() {
     testBuffer();
     testNightscoutParsing();
     testFutureReadings();
+    testHotspotPassword();
     testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;

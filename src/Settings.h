@@ -4,6 +4,7 @@
 #include <Arduino.h>
 
 #include "Glucose.h"
+#include "Hotspot.h"
 
 // How the panel is wired. Defaults come from Board.h; the display test API can change them at run
 // time (and save them) for clones that are wired differently. -1 = not connected.
@@ -34,6 +35,7 @@ struct Settings {
     uint8_t nightBrightness = 10;
     // Optional password for the settings and update pages once the device is on your WiFi.
     String adminPassword;
+    String hotspotPassword = DEFAULT_HOTSPOT_PASSWORD;  // WiFi password of the setup hotspot
     PanelConfig panel;        // filled from Board.h in load() unless saved
 
     bool hasWifi() const { return wifiSsid.length() > 0; }

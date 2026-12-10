@@ -29,8 +29,8 @@ String updateError;
 std::function<String()> status;
 std::function<void(int)> brightnessHook;
 
-// The settings password protects everything once the device is on the home network. The setup
-// hotspot is left open, as it only exists until WiFi is configured.
+// The settings password protects everything once the device is on the home network. On the setup
+// hotspot its own WiFi password does that job, so a forgotten settings password can be replaced.
 bool allowed() {
     if (hotspot || settings.adminPassword.length() == 0) return true;
     if (server.authenticate("admin", settings.adminPassword.c_str())) return true;
@@ -62,6 +62,7 @@ void sendSettings() {
     doc["hasWifiPassword"] = settings.wifiPassword.length() > 0;
     doc["hasToken"] = settings.siteToken.length() > 0;
     doc["hasAdminPassword"] = settings.adminPassword.length() > 0;
+    doc["defaultHotspotPassword"] = settings.hotspotPassword == DEFAULT_HOTSPOT_PASSWORD;
     String out;
     serializeJson(doc, out);
     server.send(200, "application/json", out);
@@ -122,6 +123,13 @@ void save() {
         s.adminPassword = "";
     } else if (server.arg("adminpw").length()) {
         s.adminPassword = server.arg("adminpw");
+    }
+    if (server.arg("appw").length()) {
+        if (!hotspotPasswordValid(server.arg("appw").c_str())) {
+            server.send(400, "text/plain", "The hotspot password needs 8 to 16 plain characters.");
+            return;
+        }
+        s.hotspotPassword = server.arg("appw");
     }
     settings = s;
     settings.save();
@@ -314,7 +322,7 @@ void startHotspot() {
     if (hotspot) return;
     hotspot = true;
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(SETUP_SSID);
+    WiFi.softAP(SETUP_SSID, settings.hotspotPassword.c_str());
     dns.start(53, "*", WiFi.softAPIP());
 }
 

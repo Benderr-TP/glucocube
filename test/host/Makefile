@@ -15,7 +15,7 @@ preview: build/preview
 	./build/preview
 	cd build && for f in *.ppm; do sips -s format png "$$f" --out "$${f%.ppm}.png" >/dev/null; done
 
-build/test_glucose: test_glucose.cpp $(ROOT)/src/Glucose.h $(ROOT)/src/NightscoutParse.h $(ROOT)/src/Schedule.h | build
+build/test_glucose: test_glucose.cpp $(ROOT)/src/Glucose.h $(ROOT)/src/Hotspot.h $(ROOT)/src/NightscoutParse.h $(ROOT)/src/Schedule.h | build
 	$(CXX) $(CXXFLAGS) test_glucose.cpp -o $@
 
 build/preview: preview.cpp $(ROOT)/src/Render.cpp $(ROOT)/src/Render.h $(ROOT)/src/Glucose.h | build

@@ -21,6 +21,8 @@ void sanitize(Settings& s) {
     if (s.nightEnd >= 24 * 60) s.nightEnd = 6 * 60;
     if (s.nightBrightness > 100) s.nightBrightness = 100;
     if (!panelConfigValid(s.panel)) s.panel = boardPanel();
+    // An unusable one would leave no hotspot to recover from.
+    if (!hotspotPasswordValid(s.hotspotPassword.c_str())) s.hotspotPassword = DEFAULT_HOTSPOT_PASSWORD;
 }
 
 PanelConfig boardPanel() {
@@ -83,6 +85,7 @@ void Settings::load() {
         timezone = doc["tz"] | timezone.c_str();
         brightness = doc["bright"] | 80;
         adminPassword = doc["adminpw"] | "";
+        hotspotPassword = doc["appw"] | DEFAULT_HOTSPOT_PASSWORD;
         nightDim = doc["ndim"] | false;
         nightStart = doc["nstart"] | 22 * 60;
         nightEnd = doc["nend"] | 6 * 60;
@@ -119,6 +122,7 @@ void Settings::save() const {
     doc["tz"] = timezone;
     doc["bright"] = brightness;
     doc["adminpw"] = adminPassword;
+    doc["appw"] = hotspotPassword;
     doc["ndim"] = nightDim;
     doc["nstart"] = nightStart;
     doc["nend"] = nightEnd;

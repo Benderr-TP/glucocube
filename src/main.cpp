@@ -26,6 +26,7 @@ ReadingBuffer readings;
 ScreenState screen;
 String ipText;
 String line1Text;
+String hotspotText;
 nightscout::Result lastResult = nightscout::Result::Ok;
 bool haveResult = false;
 bool credentialsRejected = false;   // stop polling until the settings change, instead of hammering the site
@@ -102,11 +103,16 @@ void showMessage(ScreenMode mode, const char* title, const char* l1, const char*
     dirty = true;
 }
 
+// How to get onto the setup hotspot, for the screens shown while it is open.
+void showHotspot(ScreenMode mode, const char* title) {
+    hotspotText = String("Password: ") + settings.hotspotPassword;
+    showMessage(mode, title, "Join WiFi \"GlucoCube-Setup\"", hotspotText.c_str(), "http://192.168.4.1");
+}
+
 void startSetup() {
     phase = Phase::Setup;
     portal::begin(true, statusJson);
-    showMessage(ScreenMode::Setup, "Welcome to GlucoCube", "On your phone, join WiFi", "\"GlucoCube-Setup\" and open",
-                "http://192.168.4.1");
+    showHotspot(ScreenMode::Setup, "Welcome to GlucoCube");
 }
 
 void startWifi() {
@@ -194,9 +200,7 @@ bool watchWifi() {
     if (!lostHotspotOpen && millis() - wifiLostMs > WIFI_FALLBACK_MS) {
         lostHotspotOpen = true;
         portal::begin(true, statusJson);
-        line1Text = String("Lost ") + settings.wifiSsid;
-        showMessage(ScreenMode::Error, "WiFi lost", line1Text.c_str(), "Fix it: join \"GlucoCube-Setup\"",
-                    "http://192.168.4.1");
+        showHotspot(ScreenMode::Error, "WiFi lost");
     }
     return false;
 }
@@ -298,8 +302,7 @@ void loop() {
                 fallbackShown = true;
                 // Keep trying the saved network, and open the hotspot so the settings can be fixed.
                 portal::begin(true, statusJson);
-                showMessage(ScreenMode::Error, "Can't join WiFi", line1Text.c_str(), "Fix it: join \"GlucoCube-Setup\"",
-                            "http://192.168.4.1");
+                showHotspot(ScreenMode::Error, "Can't join WiFi");
             }
             break;
         case Phase::WaitingForClock:

@@ -62,6 +62,10 @@ a{color:var(--accent)}
 <label>New password<input id="adminpw" name="adminpw" type="password" autocomplete="new-password"><small id="adminHint"></small></label>
 <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="adminclear" value="1" style="width:auto">Remove the settings password</label>
 </section>
+<section><h2>Setup hotspot password</h2>
+<p>Needed to join <b>GlucoCube-Setup</b>, which opens when the clock cannot reach your WiFi. It is shown on the clock's screen.</p>
+<label>New password<input id="appw" name="appw" type="password" minlength="8" maxlength="16" autocomplete="new-password"><small id="appwHint"></small></label>
+</section>
 <button type="submit">Save and restart</button><p id="msg" role="status"></p>
 </form>
 <p><a href="/update">Update firmware</a></p>
@@ -78,6 +82,7 @@ async function load(){
     $("tokenHint").textContent=s.hasToken?keepHint+" Changing the site clears it.":""
     $("adminHint").textContent=s.hasAdminPassword?"A password is set. Leave empty to keep it.":"No password set."
     $("brightOut").textContent=$("bright").value+"%"
+    $("appwHint").textContent=s.defaultHotspotPassword?"Using the default, glucocube.":"A custom password is set. Leave empty to keep it."
     const st=await (await fetch("/api/status")).json()
     $("status").textContent=`${st.board} · v${st.version} · ${st.wifi} · Site: ${st.source}`
   }catch(e){$("status").textContent="Could not load settings."}
