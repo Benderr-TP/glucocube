@@ -65,12 +65,12 @@ int parseEntries(TInput&& input, ReadingBuffer& out, int64_t now) {
     int valid = 0;
     for (JsonObject item : doc.as<JsonArray>()) {
         const double ms = item["date"] | 0.0;
-        const int mgdl = (int)((item["sgv"] | 0.0) + 0.5);
-        if (ms < 1e12 || mgdl <= 0 || mgdl > 1000) continue;
+        const double sgv = item["sgv"] | 0.0;
+        if (ms < 1e12 || sgv < 0.5 || sgv > 1000.0) continue;  // check before converting
         if (ms / 1000.0 > (double)(now + MAX_FUTURE_SECONDS)) continue;
         Reading r;
         r.epoch = (int64_t)(ms / 1000.0);
-        r.mgdl = (int16_t)mgdl;
+        r.mgdl = (int16_t)(sgv + 0.5);
         r.trend = trendFromDirection(item["direction"] | "");
         out.add(r);
         valid++;

@@ -142,7 +142,7 @@ void save() {
     s.siteHost = site;
     s.units = intArg("units", 0) == 1 ? Units::MmolL : Units::MgDl;
     s.use24h = intArg("h24", 0) == 1;
-    if (server.arg("tz").length() && server.arg("tz").length() < 64) s.timezone = server.arg("tz");
+    if (timezoneOffered(server.arg("tz").c_str())) s.timezone = server.arg("tz");
     s.brightness = constrain(intArg("bright", s.brightness), 5, 100);
     s.nightDim = intArg("ndim", 0) == 1;
     s.nightStart = parseClockMinutes(server.arg("nstart").c_str(), s.nightStart);

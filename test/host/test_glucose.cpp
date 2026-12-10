@@ -137,6 +137,13 @@ static void testWebGuard() {
     CHECK(!originIsOwnPage("null", ip));
 }
 
+static void testTimezones() {
+    CHECK(timezoneOffered("CST6CDT,M3.2.0,M11.1.0"));
+    CHECK(timezoneOffered("UTC0"));
+    CHECK(!timezoneOffered("XYZ3"));
+    CHECK(!timezoneOffered(""));
+}
+
 static void testHost() {
     char h[64];
     CHECK(nightscout::normalizeHost("https://Example.com/", h, sizeof h) && strcmp(h, "example.com") == 0);
@@ -182,6 +189,7 @@ int main() {
     testFutureReadings();
     testHotspotPassword();
     testWebGuard();
+    testTimezones();
     testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;

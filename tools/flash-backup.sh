@@ -72,4 +72,4 @@ printf '%s  %s  chip=%s mac=%s size=%sMB date=%s\n' "$sum" "$(basename "$OUT")" 
     "$(date +%Y-%m-%d)" >>"$(dirname "$OUT")/SHA256SUMS"
 echo "Saved $OUT"
 echo "SHA-256 $sum (also recorded in $(dirname "$OUT")/SHA256SUMS)"
-echo "Chunk files were left in $tmp; delete them when you no longer need them."
+rm -rf "$tmp"  # the pieces hold the WiFi password, like the backup itself

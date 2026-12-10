@@ -60,10 +60,12 @@ To move the clock to a different network, just change networks. After 3 minutes 
 
 ## Privacy and security
 
-- Passwords are stored on the clock only. The settings page never sends saved passwords back to the browser.
-- The connection to Dexcom is encrypted. The server certificate is checked against the Google Trust Services root certificates that Dexcom uses.
-- Anyone on your WiFi can open the settings page unless you set a **settings password** on it. Setting one is recommended.
-- If Dexcom rejects the login, GlucoCube stops trying until the settings change, so it cannot lock the Dexcom account with repeated attempts.
+- Passwords and the API token are stored on the clock only, unencrypted. The settings page never sends them back to the browser. Erase the clock before giving it away.
+- The connection to your glucose site is encrypted. The server certificate is checked against the Let's Encrypt (ISRG) root certificates.
+- Setup asks for a **settings password**, which the settings page and firmware updates then need on your WiFi. It travels unencrypted on that network.
+- The **GlucoCube-Setup** hotspot needs its own password and does not ask for the settings password. The default, `glucocube`, is public: change it on the settings page.
+- Firmware updates are not signed, so only upload files you trust.
+- If the site refuses the token, GlucoCube stops trying until the settings change.
 
 ## Building
 
