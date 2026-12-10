@@ -34,6 +34,8 @@ uint32_t connectStartedMs = 0;
 bool fallbackShown = false;
 uint32_t wifiLostMs = 0;        // when WiFi dropped after having been connected (0 = connected)
 bool lostHotspotOpen = false;   // the setup hotspot was opened because WiFi stayed down
+uint32_t lastWifiRetryMs = 0;
+uint16_t wifiRetries = 0;       // since power-on, for the status page
 uint32_t nextFetchMs = 0;
 uint32_t lastFullFetchMs = 0;
 bool dirty = true;
@@ -45,6 +47,7 @@ constexpr uint32_t PREVIEW_MS = 15 * 1000UL;
 constexpr uint32_t WIFI_FALLBACK_MS = 3 * 60 * 1000UL;  // still offline after this: also open the setup hotspot
 constexpr uint32_t FULL_REFRESH_MS = 30 * 60 * 1000UL;  // refill gaps in the 3-hour history
 constexpr uint32_t RETRY_MS = 60 * 1000UL;
+constexpr uint32_t WIFI_RETRY_MS = 60 * 1000UL;  // start joining afresh this often while offline
 constexpr int64_t READING_INTERVAL = 5 * 60;
 constexpr int64_t READING_DELAY = 20;  // allow for the upload to reach the site
 constexpr int64_t MAX_WAIT = 6 * 60;   // never go longer than this without checking
@@ -69,6 +72,7 @@ String statusJson() {
     doc["ip"] = ipText;
     doc["hostname"] = deviceName() + ".local";
     doc["rssi"] = WiFi.RSSI();
+    doc["wifiRetries"] = wifiRetries;
     doc["source"] = !settings.hasSource() ? "not set up" : haveResult ? nightscout::describe(lastResult) : "starting";
     if (!readings.empty()) {
         doc["sgv"] = readings.latest().mgdl;
@@ -173,8 +177,20 @@ void fetchIfDue() {
     }
 }
 
+// The WiFi stack can stop trying on its own (seen after a router blocked and unblocked the clock),
+// so start over now and then. Not while someone is on the setup hotspot: joining another network
+// would interrupt them.
+void retryWifi(uint32_t downSinceMs) {
+    if (millis() - downSinceMs < WIFI_RETRY_MS || millis() - lastWifiRetryMs < WIFI_RETRY_MS) return;
+    if (WiFi.softAPgetStationNum() > 0) return;
+    lastWifiRetryMs = millis();
+    wifiRetries++;
+    WiFi.disconnect();
+    WiFi.begin(settings.wifiSsid.c_str(), settings.wifiPassword.c_str());
+}
+
 // After start-up: if WiFi stays down for WIFI_FALLBACK_MS, open the setup hotspot (while still
-// retrying the saved network, which the WiFi stack does by itself), so a changed router or password
+// retrying the saved network), so a changed router or password
 // can be fixed from a phone. Returns true while WiFi is up.
 bool watchWifi() {
     if (WiFi.status() == WL_CONNECTED) {
@@ -197,6 +213,7 @@ bool watchWifi() {
         return true;
     }
     if (wifiLostMs == 0) wifiLostMs = millis() | 1;
+    retryWifi(wifiLostMs);
     if (!lostHotspotOpen && millis() - wifiLostMs > WIFI_FALLBACK_MS) {
         lostHotspotOpen = true;
         portal::begin(true, statusJson);
@@ -299,7 +316,10 @@ void loop() {
         case Phase::Connecting:
             if (WiFi.status() == WL_CONNECTED) {
                 onConnected();
-            } else if (!fallbackShown && millis() - connectStartedMs > WIFI_FALLBACK_MS) {
+                break;
+            }
+            retryWifi(connectStartedMs);
+            if (!fallbackShown && millis() - connectStartedMs > WIFI_FALLBACK_MS) {
                 fallbackShown = true;
                 // Keep trying the saved network, and open the hotspot so the settings can be fixed.
                 portal::begin(true, statusJson);
