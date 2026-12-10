@@ -148,10 +148,10 @@ void save() {
         return;
     }
     s.limits = l;
-    if (server.arg("adminclear") == "1") {
-        s.adminPassword = "";
-    } else if (server.arg("adminpw").length()) {
-        s.adminPassword = server.arg("adminpw");
+    if (server.arg("adminpw").length()) s.adminPassword = server.arg("adminpw");
+    if (s.adminPassword.length() == 0) {
+        server.send(400, "text/plain", "Choose a settings password.");
+        return;
     }
     if (server.arg("appw").length()) {
         if (!hotspotPasswordValid(server.arg("appw").c_str())) {

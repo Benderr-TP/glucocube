@@ -58,9 +58,8 @@ a{color:var(--accent)}
 <label>Urgent high<input id="uhigh" name="uhigh" type="number" min="150" max="400"></label></div>
 </section>
 <section><h2>Settings password</h2>
-<p>Optional. When set, this page and firmware updates ask for user <b>admin</b> and this password.</p>
+<p>Required. This page and firmware updates ask for user <b>admin</b> and this password.</p>
 <label>New password<input id="adminpw" name="adminpw" type="password" autocomplete="new-password"><small id="adminHint"></small></label>
-<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="adminclear" value="1" style="width:auto">Remove the settings password</label>
 </section>
 <section><h2>Setup hotspot password</h2>
 <p>Needed to join <b>GlucoCube-Setup</b>, which opens when the clock cannot reach your WiFi. It is shown on the clock's screen.</p>
@@ -81,6 +80,7 @@ async function load(){
     $("wifipwHint").textContent=s.hasWifiPassword?keepHint+" Changing the network clears it.":""
     $("tokenHint").textContent=s.hasToken?keepHint+" Changing the site clears it.":""
     $("adminHint").textContent=s.hasAdminPassword?"A password is set. Leave empty to keep it.":"No password set."
+    $("adminpw").required=!s.hasAdminPassword
     $("brightOut").textContent=$("bright").value+"%"
     $("appwHint").textContent=s.defaultHotspotPassword?"Using the default, glucocube.":"A custom password is set. Leave empty to keep it."
     const st=await (await fetch("/api/status")).json()

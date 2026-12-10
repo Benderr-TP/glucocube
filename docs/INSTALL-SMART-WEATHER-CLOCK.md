@@ -59,7 +59,7 @@ The screen shows **Welcome to GlucoCube**:
 
 After about 30 seconds the clock joins your WiFi, sets its clock, and shows the latest reading. It shows its address on screen while it starts. It also answers at `http://glucocube-<chip id>.local` on most networks, for example `http://glucocube-57d9dd.local`.
 
-**Set a settings password** in the last section of the page. Without one, anyone on your WiFi can open the settings or upload firmware.
+The page asks you to choose a **settings password**. Opening the settings or uploading firmware over your WiFi needs it.
 
 ## Step 4: Adjust the screen
 
