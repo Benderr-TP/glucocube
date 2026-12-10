@@ -50,9 +50,9 @@ inline Trend trendFromDirection(const char* s) {
 // [{"sgv":123,"date":1703182152000,"direction":"Flat", ...}, ...], newest first.
 // `input` is a string or a stream. Only the three fields used are kept, so long entries cost no
 // memory. Adds every valid reading to `out` and returns how many were valid, or -1 when the input
-// is not a complete JSON list.
+// is not a complete JSON list. `now` is UTC seconds; readings too far ahead of it are not valid.
 template <typename TInput>
-int parseEntries(TInput&& input, ReadingBuffer& out) {
+int parseEntries(TInput&& input, ReadingBuffer& out, int64_t now) {
     JsonDocument filter;
     filter[0]["sgv"] = true;
     filter[0]["date"] = true;
@@ -67,6 +67,7 @@ int parseEntries(TInput&& input, ReadingBuffer& out) {
         const double ms = item["date"] | 0.0;
         const int mgdl = (int)((item["sgv"] | 0.0) + 0.5);
         if (ms < 1e12 || mgdl <= 0 || mgdl > 1000) continue;
+        if (ms / 1000.0 > (double)(now + MAX_FUTURE_SECONDS)) continue;
         Reading r;
         r.epoch = (int64_t)(ms / 1000.0);
         r.mgdl = (int16_t)mgdl;

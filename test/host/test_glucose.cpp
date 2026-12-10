@@ -72,21 +72,38 @@ static void testBuffer() {
 }
 
 static void testNightscoutParsing() {
+    const int64_t now = 1703182800;  // just after the sample readings
     const char* body =
         "[{\"_id\":\"a\",\"type\":\"sgv\",\"sgv\":131,\"date\":1703182452000,\"direction\":\"FortyFiveUp\"},"
         "{\"sgv\":120,\"date\":1703182152000.0,\"direction\":\"NOT COMPUTABLE\",\"noise\":1},"
         "{\"sgv\":99,\"direction\":\"Flat\"},"
         "{\"mbg\":99,\"date\":1703181852000}]";
     ReadingBuffer rb;
-    CHECK(nightscout::parseEntries(body, rb) == 2);
+    CHECK(nightscout::parseEntries(body, rb, now) == 2);
     CHECK(rb.size() == 2);
     CHECK(rb[0].epoch == 1703182152 && rb[0].mgdl == 120 && rb[0].trend == Trend::NotComputable);
     CHECK(rb.latest().mgdl == 131 && rb.latest().trend == Trend::FortyFiveUp);
-    CHECK(nightscout::parseEntries("{\"status\":401}", rb) == -1);
-    CHECK(nightscout::parseEntries("[{\"sgv\":1", rb) == -1);
-    CHECK(nightscout::parseEntries("[]", rb) == 0);
+    CHECK(nightscout::parseEntries("{\"status\":401}", rb, now) == -1);
+    CHECK(nightscout::parseEntries("[{\"sgv\":1", rb, now) == -1);
+    CHECK(nightscout::parseEntries("[]", rb, now) == 0);
     CHECK(nightscout::trendFromDirection("RATE OUT OF RANGE") == Trend::RateOutOfRange);
     CHECK(nightscout::trendFromDirection("NONE") == Trend::None);
+}
+
+static void testFutureReadings() {
+    const int64_t now = 1703182800;
+    ReadingBuffer rb;
+    // newest first: a day ahead, one second past the limit, exactly at the limit, current
+    const char* body =
+        "[{\"sgv\":300,\"date\":1703269200000},{\"sgv\":200,\"date\":1703183101000},"
+        "{\"sgv\":140,\"date\":1703183100000},{\"sgv\":120,\"date\":1703182800000}]";
+    CHECK(nightscout::parseEntries(body, rb, now) == 2);
+    CHECK(rb.size() == 2);
+    CHECK(rb.latest().mgdl == 140);
+
+    ReadingBuffer only;
+    CHECK(nightscout::parseEntries("[{\"sgv\":300,\"date\":1703269200000}]", only, now) == 0);
+    CHECK(only.empty());
 }
 
 static void testHost() {
@@ -131,6 +148,7 @@ int main() {
     testLevelsAndFormat();
     testBuffer();
     testNightscoutParsing();
+    testFutureReadings();
     testHost();
     if (failures == 0) printf("All tests passed.\n");
     return failures == 0 ? 0 : 1;

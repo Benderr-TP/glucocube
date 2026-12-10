@@ -46,6 +46,7 @@ constexpr uint32_t FULL_REFRESH_MS = 30 * 60 * 1000UL;  // refill gaps in the 3-
 constexpr uint32_t RETRY_MS = 60 * 1000UL;
 constexpr int64_t READING_INTERVAL = 5 * 60;
 constexpr int64_t READING_DELAY = 20;  // allow for the upload to reach the site
+constexpr int64_t MAX_WAIT = 6 * 60;   // never go longer than this without checking
 
 int64_t utcNow() { return (int64_t)time(nullptr); }
 
@@ -124,7 +125,7 @@ uint32_t msUntilNextReading() {
     const int64_t due = readings.latest().epoch + READING_INTERVAL + READING_DELAY;
     const int64_t wait = due - utcNow();
     if (wait <= 0) return 30 * 1000UL;        // overdue: check every 30 s
-    return (uint32_t)(wait * 1000);
+    return (uint32_t)((wait < MAX_WAIT ? wait : MAX_WAIT) * 1000);
 }
 
 void fetchIfDue() {

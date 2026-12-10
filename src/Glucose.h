@@ -39,6 +39,8 @@ struct Limits {
 // Readings arrive every 5 minutes and the screen shows 3 hours, plus room for a late duplicate.
 constexpr size_t MAX_READINGS = 40;
 constexpr int64_t HISTORY_SECONDS = 3 * 60 * 60;
+// A reading stamped further ahead of the clock than this is wrong: shown, it would look current.
+constexpr int64_t MAX_FUTURE_SECONDS = 5 * 60;
 
 // Oldest first, unique by epoch.
 class ReadingBuffer {

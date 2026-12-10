@@ -2,6 +2,7 @@
 
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
+#include <time.h>
 
 #include "NightscoutParse.h"
 #include "RootCAs.h"
@@ -62,7 +63,7 @@ Result fetch(const Settings& s, int maxCount, ReadingBuffer& out) {
     const int status = http.GET();
     diag.httpStatus = status;
     if (status == 200) {
-        diag.readings = parseEntries(http.getStream(), out);
+        diag.readings = parseEntries(http.getStream(), out, (int64_t)time(nullptr));
         result = diag.readings >= 0 ? Result::Ok : Result::ServerError;
     } else if (status == 401 || status == 403) {
         result = Result::BadCredentials;
