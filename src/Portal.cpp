@@ -28,7 +28,8 @@ uint32_t restartAt = 0;
 bool updateOk = false;
 bool uploadAccepted = false;
 uint32_t wrongPasswordMs = 0;  // when the last wrong settings password arrived (0 = none)
-constexpr uint32_t WRONG_PASSWORD_WAIT_MS = 2000;
+uint8_t wrongPasswords = 0;    // wrong ones in a row; forgotten after a quiet spell
+constexpr uint32_t WRONG_PASSWORD_FORGET_MS = 10 * 60 * 1000UL;
 bool panelUnsaved = false;  // a panel test changed the wiring in use without saving it
 String updateError;
 std::function<String()> status;
@@ -36,21 +37,38 @@ std::function<void(int)> brightnessHook;
 
 // The settings password protects everything once the device is on the home network. On the setup
 // hotspot its own WiFi password does that job, so a forgotten settings password can be replaced.
+// The Host header of this request. Not the core's hostHeader(): that keeps the previous request's
+// value when a request has none. Check the length: the core empties a header between requests but
+// leaves its old characters.
+String requestHost() {
+    const String& host = server.header("Host");
+    return host.length() ? host : String();
+}
+
 bool addressedToUs() {
-    const String host = server.hostHeader();
+    const String host = requestHost();
     const String name = WiFi.hostname();
     return hostIsDevice(host.c_str(), WiFi.localIP().toString().c_str(), name.c_str()) ||
            (hotspot && hostIsDevice(host.c_str(), WiFi.softAPIP().toString().c_str(), name.c_str()));
 }
 
 bool fromOwnPage() {
-    // Check the length: the core empties a header between requests but leaves its old characters.
-    const String& origin = server.header("Origin");
-    return originIsOwnPage(origin.length() ? origin.c_str() : "", server.hostHeader().c_str());
+    const String& origin = server.header("Origin");  // check the length, as in requestHost()
+    return originIsOwnPage(origin.length() ? origin.c_str() : "", requestHost().c_str());
 }
 
-// Slows down guessing: no password is checked for a moment after a wrong one.
-bool waitingAfterWrongPassword() { return wrongPasswordMs != 0 && millis() - wrongPasswordMs < WRONG_PASSWORD_WAIT_MS; }
+// Slows down guessing: no password is checked for a while after a wrong one, and for longer after
+// several in a row.
+bool waitingAfterWrongPassword() {
+    if (wrongPasswordMs == 0) return false;
+    const uint32_t since = millis() - wrongPasswordMs;
+    if (since >= WRONG_PASSWORD_FORGET_MS) {
+        wrongPasswordMs = 0;
+        wrongPasswords = 0;
+        return false;
+    }
+    return since < wrongPasswordWaitMs(wrongPasswords);
+}
 
 bool allowed() {
     if (!addressedToUs()) {
@@ -66,15 +84,32 @@ bool allowed() {
         server.send(403, "text/plain", "Refused: the request came from another web page.");
         return false;
     }
-    if (hotspot || settings.adminPassword.length() == 0) return true;
+    if (hotspot) return true;
+    if (settings.adminPassword.length() == 0) {
+        // Settings from an older version. The clock starts in setup mode then, so this is only a backstop.
+        server.send(403, "text/plain", "No settings password is set. Restart the clock and set one from its setup hotspot.");
+        return false;
+    }
     if (waitingAfterWrongPassword()) {
         server.send(429, "text/plain", "Wrong password. Wait a moment and try again.");
         return false;
     }
     if (server.authenticate("admin", settings.adminPassword.c_str())) return true;
-    if (server.hasHeader("Authorization")) wrongPasswordMs = millis() | 1;
+    if (server.hasHeader("Authorization")) {
+        wrongPasswordMs = millis() | 1;
+        if (wrongPasswords < 255) wrongPasswords++;
+    }
     server.requestAuthentication(BASIC_AUTH, "GlucoCube");
     return false;
+}
+
+// The pages must not be shown inside another site's page, where it could steer clicks on them.
+void sendPage(PGM_P page) {
+    if (!allowed()) return;
+    server.sendHeader("X-Frame-Options", "DENY");
+    server.sendHeader("Content-Security-Policy", "frame-ancestors 'none'");
+    server.sendHeader("X-Content-Type-Options", "nosniff");
+    server.send_P(200, "text/html", page);
 }
 
 void sendSettings() {
@@ -101,7 +136,6 @@ void sendSettings() {
     doc["hasWifiPassword"] = settings.wifiPassword.length() > 0;
     doc["hasToken"] = settings.siteToken.length() > 0;
     doc["hasAdminPassword"] = settings.adminPassword.length() > 0;
-    doc["defaultHotspotPassword"] = settings.hotspotPassword == DEFAULT_HOTSPOT_PASSWORD;
     String out;
     serializeJson(doc, out);
     server.send(200, "application/json", out);
@@ -122,6 +156,10 @@ void save() {
     }
     // A saved password is only ever tried on the network it was entered for.
     if (server.arg("wifipw").length()) {
+        if (server.arg("wifipw").length() > WIFI_PASSWORD_MAX) {
+            server.send(400, "text/plain", "The WiFi password is too long.");
+            return;
+        }
         s.wifiPassword = server.arg("wifipw");
     } else if (s.wifiSsid != settings.wifiSsid) {
         s.wifiPassword = "";
@@ -140,6 +178,11 @@ void save() {
     token.trim();
     // A saved token is only ever sent to the site it was entered for.
     if (token.length()) {
+        // It is sent as a header, so a line break in it could add headers of its own.
+        if (!nightscout::tokenValid(token.c_str())) {
+            server.send(400, "text/plain", "The API token has characters a token cannot have, or is too long.");
+            return;
+        }
         s.siteToken = token;
     } else if (site != s.siteHost) {
         s.siteToken = "";
@@ -163,7 +206,13 @@ void save() {
         return;
     }
     s.limits = l;
-    if (server.arg("adminpw").length()) s.adminPassword = server.arg("adminpw");
+    if (server.arg("adminpw").length()) {
+        if (!plainText(server.arg("adminpw").c_str(), ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX)) {
+            server.send(400, "text/plain", "The settings password needs 10 to 64 plain characters.");
+            return;
+        }
+        s.adminPassword = server.arg("adminpw");
+    }
     if (s.adminPassword.length() == 0) {
         server.send(400, "text/plain", "Choose a settings password.");
         return;
@@ -225,20 +274,12 @@ void scan() {
 // POST /api/panel?mode=3&hz=20000000... -> try it now and draw a numbered test pattern (label=)
 //                 &save=1               -> also keep it across restarts
 // Parameters: sclk mosi cs dc rst (GPIO, -1 = none), mode (0/3), hz, inv (0/1), rot (0-3), hold (ms).
-// The test tools can blank or relabel the screen, so on the home network they need a password set.
-bool testToolsAllowed() {
-    if (hotspot || settings.adminPassword.length()) return true;
-    server.send(403, "text/plain", "Set a settings password to use the test tools.");
-    return false;
-}
-
 void panel() {
     if (!allowed()) return;
     if (server.method() == HTTP_GET && server.args() > 0) {
         server.send(405, "text/plain", "Use POST to change the panel.");
         return;
     }
-    if (server.method() == HTTP_POST && !testToolsAllowed()) return;
     PanelConfig c = settings.panel;
     bool changed = false;
     auto pin = [&](const char* name, int8_t& v) {
@@ -290,7 +331,7 @@ void panel() {
 // ESP8266, and reports how often each changed. For finding a touch pad or button on a clone: call
 // it, then tap or hold the case while it runs. Read-only; blocks the device for up to 15 s.
 void inputs() {
-    if (!allowed() || !testToolsAllowed()) return;
+    if (!allowed()) return;
     const uint8_t pins[] = {4, 12, 16};
     uint32_t ms = server.hasArg("ms") ? (uint32_t)server.arg("ms").toInt() : 10000;
     if (ms > 15000) ms = 15000;
@@ -359,8 +400,8 @@ void updateUpload() {
     if (up.status == UPLOAD_FILE_START) {
         updateOk = false;
         uploadAccepted = addressedToUs() && fromOwnPage() &&
-                         (hotspot || settings.adminPassword.length() == 0 ||
-                          (!waitingAfterWrongPassword() &&
+                         (hotspot ||
+                          (settings.adminPassword.length() != 0 && !waitingAfterWrongPassword() &&
                            server.authenticate("admin", settings.adminPassword.c_str())));
     }
     if (!uploadAccepted) return;  // the final handler answers
@@ -400,6 +441,13 @@ void startHotspot() {
     if (hotspot) return;
     hotspot = true;
     WiFi.mode(WIFI_AP_STA);
+    // Made here, with the radio on: that is when the chip's random numbers are at their best.
+    if (settings.hotspotPassword == DEFAULT_HOTSPOT_PASSWORD) {
+        char own[HOTSPOT_PASSWORD_LENGTH + 1];
+        makeHotspotPassword(own, [] { return (uint8_t)ESP.random(); });
+        settings.hotspotPassword = own;
+        settings.save();
+    }
     WiFi.softAP(SETUP_SSID, settings.hotspotPassword.c_str());
     dns.start(53, "*", WiFi.softAPIP());
 }
@@ -419,12 +467,8 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
     if (setupHotspot) startHotspot();
     if (started) return;
     started = true;
-    server.on("/", HTTP_GET, [] {
-        if (allowed()) server.send_P(200, "text/html", PAGE_SETTINGS);
-    });
-    server.on("/update", HTTP_GET, [] {
-        if (allowed()) server.send_P(200, "text/html", PAGE_UPDATE);
-    });
+    server.on("/", HTTP_GET, [] { sendPage(PAGE_SETTINGS); });
+    server.on("/update", HTTP_GET, [] { sendPage(PAGE_UPDATE); });
     server.on("/update", HTTP_POST, updateDone, updateUpload);
     server.on("/api/settings", HTTP_GET, sendSettings);
     server.on("/api/save", HTTP_POST, save);
@@ -446,7 +490,7 @@ void begin(bool setupHotspot, std::function<String()> statusJson) {
             server.send(404, "text/plain", "Not found");
         }
     });
-    server.collectHeaders("Origin");
+    server.collectHeaders("Origin", "Host");
     server.begin();
 }
 

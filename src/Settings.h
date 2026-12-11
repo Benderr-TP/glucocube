@@ -33,9 +33,11 @@ struct Settings {
     uint16_t nightStart = 22 * 60;
     uint16_t nightEnd = 6 * 60;
     uint8_t nightBrightness = 10;
-    // Optional password for the settings and update pages once the device is on your WiFi.
+    // Password for the settings and update pages once the device is on your WiFi. Without one the
+    // clock stays in setup mode.
     String adminPassword;
-    String hotspotPassword = DEFAULT_HOTSPOT_PASSWORD;  // WiFi password of the setup hotspot
+    // WiFi password of the setup hotspot. The shared default is replaced when the hotspot first opens.
+    String hotspotPassword = DEFAULT_HOTSPOT_PASSWORD;
     PanelConfig panel;        // filled from Board.h in load() unless saved
 
     bool hasWifi() const { return wifiSsid.length() > 0; }
@@ -44,6 +46,9 @@ struct Settings {
     void load();
     void save() const;
     void clear();
+    // Erases the whole settings area of the flash, so a deleted file cannot be read back from the
+    // chip. Takes a few seconds; the file system is made afresh on the next start.
+    static void wipeStorage();
 };
 
 extern Settings settings;

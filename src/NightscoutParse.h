@@ -43,6 +43,16 @@ inline bool normalizeHost(const char* in, char* out, size_t outLen) {
 // signed login (JWT) and refuses an access token there, but accepts one in "api-secret".
 inline bool tokenIsBearer(const char* token) { return token != nullptr && strncmp(token, "noc_", 4) == 0; }
 
+// A token goes out as an HTTP header value: printable ASCII with no spaces, at most 200 characters.
+inline bool tokenValid(const char* token) {
+    if (token == nullptr) return false;
+    size_t n = 0;
+    for (; token[n] != '\0'; n++) {
+        if (n >= 200 || token[n] < 33 || token[n] > 126) return false;
+    }
+    return n > 0;
+}
+
 // Nightscout's "direction" strings. They match Dexcom's names except for the last two.
 inline Trend trendFromDirection(const char* s) {
     if (s == nullptr) return Trend::None;

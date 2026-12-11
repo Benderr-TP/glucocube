@@ -55,10 +55,10 @@ Then upload through the clock's stock update page. These clocks ship with differ
 
 The clock shows **Welcome to GlucoCube** and the steps to follow.
 
-1. On a phone, join the WiFi network **GlucoCube-Setup** with the password on the screen (`glucocube` until you change it). The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
+1. On a phone, join the WiFi network **GlucoCube-Setup** with the password shown on the clock's screen. The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
 2. Choose your WiFi network and enter its password.
 3. Enter your site address (`https://example.com`, with no path) and the API token.
-4. Choose a **settings password** (required) and your own **hotspot password** (8 to 16 characters).
+4. Choose a **settings password** (required, at least 10 characters). The **hotspot password** can stay as it is: each clock makes its own.
 5. Set the units, clock format, time zone, brightness and glucose limits, then tap **Save and restart**.
 
 Once on your WiFi, the clock shows its address while it starts. It also answers at `http://glucocube-<chip id>.local` on most networks. Sign in with user `admin` and your settings password.
@@ -73,12 +73,24 @@ Once on your WiFi, the clock shows its address while it starts. It also answers 
 
 ## Privacy and security
 
-- Passwords and the API token are stored on the clock only, unencrypted. The settings page never sends them back to the browser. Erase the clock before giving it away.
+- Passwords and the API token are stored on the clock only, unencrypted. The settings page never sends them back to the browser. Erase the clock before giving it away: **Erase all settings** wipes the whole settings area of the chip.
 - The connection to your glucose site is encrypted and checked against the Let's Encrypt (ISRG) root certificates.
-- The settings page and firmware updates need the settings password on your WiFi. It travels unencrypted on that network. After a wrong password, the clock pauses before checking another.
+- The settings page and firmware updates need the settings password on your WiFi. It travels unencrypted on that network. After a wrong password, the clock pauses before checking another, and for longer after several in a row (up to about a minute).
 - The clock refuses requests that come from other web pages or arrive under another host name. Reach it by IP address or its `.local` name.
-- The **GlucoCube-Setup** hotspot uses its own WiFi password and does not ask for the settings password. The default, `glucocube`, is public: **change it**.
+- The **GlucoCube-Setup** hotspot does not ask for the settings password, so a forgotten one can be replaced there. Its WiFi password is random, made by each clock, and shown only on the clock's screen: anyone who can read the screen while the hotspot is open can change the settings and the firmware. A clock still using the old shared password `glucocube` replaces it the next time the hotspot opens.
+- A clock whose saved settings have no settings password (from an older version) starts in setup mode until one is set.
 - Firmware updates are not signed, so only upload files you trust.
+
+### What changes when you update an older clock
+
+- **Hotspot password.** The shared password `glucocube` is gone. The first time **GlucoCube-Setup** opens after the update, the clock makes a random 12-character password, saves it, and shows it on the screen. A hotspot password you chose yourself is kept. You can still set your own (8 to 16 characters) on the settings page.
+- **Forgotten settings password.** Recovery works as before: when the clock cannot reach your WiFi for 3 minutes (turn the router off, for example) it opens the hotspot, and the settings page there lets you save a new settings password without the old one. Anyone who can read the hotspot password off the screen can do the same, so treat the screen as the key.
+- **No settings password saved.** A clock set up before the settings password became required starts in setup mode and shows the hotspot instead of glucose. Join the hotspot, enter a settings password, and save; the WiFi and site settings are still filled in.
+- **Settings password rules.** A new settings password needs 10 to 64 characters: letters, digits, spaces and common symbols, no accented letters. A shorter one saved earlier keeps working until you change it.
+- **Wrong passwords.** The first three wrong passwords each cost a 2-second pause. After that the pause doubles each time, up to about a minute. During a pause the clock answers every sign-in with "Wrong password. Wait a moment and try again." (HTTP 429), also for the right password. Ten minutes without a wrong password resets it.
+- **API token.** A token may have up to 200 characters and no spaces. The settings page refuses anything else.
+- **Erase all settings.** It now wipes the whole settings area of the chip, so the old WiFi password and token cannot be read back from it. The restart takes some seconds longer, and the clock comes back with a new hotspot password.
+- **Other pages.** The settings and update pages can no longer be shown inside a frame on another web page.
 
 ## Status and tools
 

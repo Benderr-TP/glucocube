@@ -116,6 +116,46 @@ static void testHotspotPassword() {
     CHECK(!hotspotPasswordValid("12345678901234567"));
     CHECK(!hotspotPasswordValid("abcdefg\n"));
     CHECK(!hotspotPasswordValid(""));
+
+    // A made password is valid, uses only the easy-to-read characters, and follows the random bytes.
+    uint8_t next = 0;
+    char a[HOTSPOT_PASSWORD_LENGTH + 1], b[HOTSPOT_PASSWORD_LENGTH + 1];
+    makeHotspotPassword(a, [&] { return next++; });
+    CHECK(strlen(a) == HOTSPOT_PASSWORD_LENGTH);
+    CHECK(hotspotPasswordValid(a));
+    CHECK(strcmp(a, "abcdefghjkmn") == 0);
+    CHECK(strcmp(a, DEFAULT_HOTSPOT_PASSWORD) != 0);
+    next = 20;
+    makeHotspotPassword(b, [&] { return next++; });
+    CHECK(strcmp(b, "xyz23456789a") == 0);  // 31 is skipped, not folded onto another character
+    makeHotspotPassword(b, [&] { return (uint8_t)(next += 37); });
+    CHECK(strcmp(a, b) != 0);
+    for (size_t i = 0; i < HOTSPOT_PASSWORD_LENGTH; i++) CHECK(strchr("0o1li", b[i]) == nullptr);
+}
+
+static void testPasswordRules() {
+    CHECK(plainText("correct horse", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    CHECK(plainText("1234567890", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    CHECK(!plainText("123456789", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    CHECK(!plainText("", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    CHECK(!plainText("line\nbreak-here", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    CHECK(!plainText("p\xc3\xa4ssword-long", ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    char longest[ADMIN_PASSWORD_MAX + 2];
+    memset(longest, 'x', sizeof longest);
+    longest[ADMIN_PASSWORD_MAX] = '\0';
+    CHECK(plainText(longest, ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+    longest[ADMIN_PASSWORD_MAX] = 'x';
+    longest[ADMIN_PASSWORD_MAX + 1] = '\0';
+    CHECK(!plainText(longest, ADMIN_PASSWORD_MIN, ADMIN_PASSWORD_MAX));
+
+    // The pause after wrong passwords: short for a few mistakes, then growing, never unbounded.
+    CHECK(wrongPasswordWaitMs(0) == 0);
+    CHECK(wrongPasswordWaitMs(1) == 2000);
+    CHECK(wrongPasswordWaitMs(3) == 2000);
+    CHECK(wrongPasswordWaitMs(4) == 4000);
+    CHECK(wrongPasswordWaitMs(8) == 64000);
+    CHECK(wrongPasswordWaitMs(255) == 64000);
+    CHECK(wrongPasswordWaitMs(4000000000u) == 64000);
 }
 
 static void testWebGuard() {
@@ -149,6 +189,20 @@ static void testTokenHeader() {
     CHECK(!nightscout::tokenIsBearer("glucocube-0123456789abcdef"));
     CHECK(!nightscout::tokenIsBearer("noc"));
     CHECK(!nightscout::tokenIsBearer(""));
+
+    CHECK(nightscout::tokenValid("noc_abc123"));
+    CHECK(nightscout::tokenValid("glucocube-0123456789abcdef"));
+    CHECK(!nightscout::tokenValid(""));
+    CHECK(!nightscout::tokenValid("abc def"));
+    CHECK(!nightscout::tokenValid("abc\r\nX-Injected: 1"));
+    CHECK(!nightscout::tokenValid("abc\tdef"));
+    char longToken[202];
+    memset(longToken, 'a', sizeof longToken);
+    longToken[200] = '\0';
+    CHECK(nightscout::tokenValid(longToken));
+    longToken[200] = 'a';
+    longToken[201] = '\0';
+    CHECK(!nightscout::tokenValid(longToken));
 }
 
 static void testHost() {
@@ -195,6 +249,7 @@ int main() {
     testNightscoutParsing();
     testFutureReadings();
     testHotspotPassword();
+    testPasswordRules();
     testWebGuard();
     testTimezones();
     testTokenHeader();

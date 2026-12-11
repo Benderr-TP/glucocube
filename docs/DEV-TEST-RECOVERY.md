@@ -111,6 +111,9 @@ Run these on DEV for each candidate build, and note the results in the [logbook]
 | T10 | Power cycle | Unplug for 10 s | Same settings; it reconnects and readings come back |
 | T11 | WiFi lost | Block the clock in the router, or turn the router off, for 3+ minutes, then undo it | The GlucoCube-Setup hotspot appears; it closes and readings resume when WiFi is back |
 | T12 | Settings password | Reload the page | The browser asks for user `admin` |
+| T12a | Wrong passwords | Repeat `curl -u admin:wrong http://<ip>/api/status` for two minutes | 401 for a wrong password, then 429 while the clock waits. The waits start at 2 s and grow after the third wrong one, up to about a minute. The right password works once a wait is over |
+| T12b | Hotspot password | Open the hotspot on a unit that used `glucocube` (T11) | The screen shows a new 12-character password; `glucocube` no longer joins; the new one survives a restart |
+| T12c | Erase | **Erase all settings** | Restarts into setup within about 30 s with a new hotspot password; a flash backup no longer contains the old WiFi password |
 | T13 | Update over WiFi | Upload the same file at `/update` | Restarts with settings kept |
 | T14 | Brightness | Drag both sliders | The screen follows live; the values survive a restart |
 | T15 | Night dimming | Set a window starting in 2 minutes | `brightnessNow` in `/api/status` switches to the night level and back |
@@ -129,7 +132,7 @@ Run these on DEV for each candidate build, and note the results in the [logbook]
 | Restarts over and over | A crash at start-up, or weak USB power | Check `resetReason` in `/api/status` if it stays up long enough. Try a better USB supply. Otherwise **R1**. |
 | Nothing at all after an update | Bad image | **R1** |
 | Can't reach it after moving networks | Saved WiFi is gone | Wait 3 minutes for the **GlucoCube-Setup** hotspot |
-| Forgot the settings password | | **R3** |
+| Forgot the settings password | | Turn the WiFi router off for 3 minutes. The clock opens **GlucoCube-Setup**, where a new password can be saved. Or **R3** |
 | "Token refused" | Wrong or revoked token, or it cannot read glucose | Enter a new token in settings and save |
 | esptool can't connect | Not in download mode, TX/RX swapped, no common ground | **R4** |
 | Want to go back to stock | | **R2** |

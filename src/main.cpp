@@ -293,8 +293,9 @@ void setup() {
     applyBrightnessSchedule();
     portal::setBrightnessHook(onBrightnessChanged);
 
-    // Holding the pad while powering on opens setup, for moving the device to a new network.
-    if (!settings.hasWifi()) {
+    // Settings saved by an older version may have no settings password. Setup mode asks for one,
+    // instead of leaving the pages open to the whole network.
+    if (!settings.hasWifi() || settings.adminPassword.length() == 0) {
         startSetup();
     } else {
         startWifi();
@@ -306,7 +307,10 @@ void loop() {
     portal::loop();
     if (portal::restartRequested()) {
         delay(200);
-        if (portal::eraseRequested()) ESP.eraseConfig();  // WiFi details the chip itself may keep
+        if (portal::eraseRequested()) {
+            Settings::wipeStorage();
+            ESP.eraseConfig();  // WiFi details the chip itself may keep
+        }
         ESP.restart();
     }
 

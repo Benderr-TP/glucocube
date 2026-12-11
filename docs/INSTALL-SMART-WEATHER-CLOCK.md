@@ -46,10 +46,10 @@ The screen shows **Welcome to GlucoCube**:
 
 ![The GlucoCube setup screen: join the GlucoCube-Setup WiFi and open http://192.168.4.1](screens/09-setup.png)
 
-1. On your phone, join the WiFi network **GlucoCube-Setup** (password `glucocube` unless you changed it; the clock shows it). The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
+1. On your phone, join the WiFi network **GlucoCube-Setup** (the clock shows its password). The settings page usually opens by itself. If it doesn't, open `http://192.168.4.1`.
 2. Choose your WiFi network and enter its password.
 3. Enter your site address (`https://example.com`, with no path) and the API token.
-4. Choose a **settings password** (required) and your own **hotspot password**.
+4. Choose a **settings password** (required, at least 10 characters).
 5. Check the display settings and glucose limits, then tap **Save and restart**.
 
 ![GlucoCube settings: units, time zone, daytime brightness and night dimming](img/install/06-settings-display.jpg)

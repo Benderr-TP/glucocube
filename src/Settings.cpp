@@ -148,3 +148,16 @@ void Settings::clear() {
     *this = Settings();
     panel = boardPanel();
 }
+
+#include <flash_hal.h>
+
+void Settings::wipeStorage() {
+    LittleFS.end();
+    constexpr uint32_t SECTOR = 0x1000;
+    const uint32_t first = FS_PHYS_ADDR / SECTOR;
+    const uint32_t count = FS_PHYS_SIZE / SECTOR;
+    for (uint32_t i = 0; i < count; i++) {
+        ESP.flashEraseSector(first + i);
+        yield();  // feeds the watchdog and keeps WiFi alive
+    }
+}
